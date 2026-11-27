@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, CheckCircle2, Download, FileJson, Loader2, Play, RotateCcw, ShieldCheck } from 'lucide-react';
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import {
 } from '@/lib/blackScholes.mjs';
 import ToolPageLayout from './ToolPageLayout';
 import { readInterviewToolContext } from '@/lib/interviewToolContext.mjs';
+import './BlackScholesEditorial.css';
 
 type QuoteMode = 'volatility' | 'market_price';
 type OptionType = 'call' | 'put';
@@ -188,9 +189,34 @@ const BlackScholesLab: React.FC = () => {
   const positioned = position !== 'long' || quantity !== 1 || multiplier !== 100;
   const customShocks = spotShockPercent !== 10 || volShockPointsPercent !== 5 || daysShock !== 30;
   const sessionHistory = useRef<HTMLDetailsElement>(null);
-  const sensitivityRows = result?.sensitivities?.[sensitivityAxis] ?? [];
-  const sensitivityLabel = sensitivityAxis === 'spot' ? 'Spot' : sensitivityAxis === 'volatility' ? 'Volatility' : 'Maturity';
-  const xFormatter = (value: number) => sensitivityAxis === 'volatility' ? formatPercent(value, 1) : sensitivityAxis === 'maturity' ? `${formatNumber(value, 2)}y` : formatNumber(value, 1);
+  const sensitivityPlot = (axis: SensitivityAxis) => {
+    const axisLabel = { spot: 'Spot', volatility: 'Volatility', maturity: 'Maturity' }[axis];
+    const reference = { spot: result.input.spot, volatility: result.quote.impliedVolatility, maturity: result.input.maturityYears }[axis];
+    const formatAxis = (value: number) => {
+      if (axis === 'volatility') return formatPercent(value, 1);
+      if (axis === 'maturity') return `${formatNumber(value, 2)}y`;
+      return formatNumber(value, 1);
+    };
+    return <div className="bs-editorial__plot" data-bs-sensitivity-chart="true">
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={result.sensitivities[axis]} margin={{ top: 10, right: 14, left: 2, bottom: 5 }}>
+          <CartesianGrid vertical={false} stroke="var(--line-2)" strokeOpacity={0.55} />
+          <XAxis type="number" dataKey="x" domain={['dataMin', 'dataMax']} tickFormatter={formatAxis} minTickGap={24} tick={{ fill: 'var(--mute)', fontSize: 11 }} />
+          <YAxis width={55} tickFormatter={(value) => formatNumber(Number(value), 0)} tick={{ fill: 'var(--mute)', fontSize: 11 }} />
+          <Tooltip
+            contentStyle={{ backgroundColor: 'var(--panel)', border: '1px solid var(--line-2)', borderRadius: 'var(--radius-sm)', fontFamily: 'var(--font-mono)', fontSize: 12 }}
+            labelStyle={{ color: 'var(--text-2)' }}
+            itemStyle={{ color: 'var(--white)' }}
+            labelFormatter={(value) => `${axisLabel}: ${formatAxis(Number(value))}`}
+            formatter={(value) => [formatMoney(Number(value), resultCurrency, 2), 'Portfolio value']}
+          />
+          <ReferenceLine x={reference} stroke="var(--mute)" strokeDasharray="3 5" />
+          <ReferenceDot x={reference} y={result.selected.portfolioValue} r={4} fill="var(--red)" stroke="var(--bg)" />
+          <Line type="monotone" dataKey="portfolioValue" stroke="var(--red)" strokeWidth={2} dot={false} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>;
+  };
 
   return (
     <ToolPageLayout
@@ -204,11 +230,11 @@ const BlackScholesLab: React.FC = () => {
       supportingText="Run the canonical European Black-Scholes-Merton engine with continuous rates and dividend yield. Every successful analysis is computed locally in a worker, bound to its normalized inputs by SHA-256, and exportable as JSON plus scenario and sensitivity CSV evidence."
       trustSignals={[`Canonical engine ${BLACK_SCHOLES_ENGINE_VERSION}`, 'Strict IV bounds', 'T=0 and σ=0 limits', 'ACT/365F', 'Anonymous & free', 'JSON + 2 CSV exports']}
     >
-      <div data-black-scholes-lab="true" className="space-y-6">
+      <div data-black-scholes-lab="true" className="bs-editorial space-y-6">
         <div className="bs-desk__grid">
           <section className="bs-desk__parameters" aria-label="Market and contract parameters">
             <div className="space-y-3">
-              <div className="flex items-baseline justify-between gap-3"><h2 className="font-semibold">Market &amp; contract</h2><span className="tool-workspace__caption">European</span></div>
+              <div className="bs-editorial__ticket-head"><h2>Market &amp; contract</h2><span className="tool-workspace__caption">European</span></div>
               <div className="bs-desk__mode" role="group" aria-label="Quote objective">
                 <div className="bs-desk__mode-buttons">
                   <Button size="sm" variant={quoteMode === 'volatility' ? 'secondary' : 'ghost'} aria-pressed={quoteMode === 'volatility'} onClick={() => invalidate(() => setQuoteMode('volatility'))}>Price</Button>
@@ -258,20 +284,31 @@ const BlackScholesLab: React.FC = () => {
           </section>
 
           <section className="bs-desk__stage" aria-label="Pricing result" aria-busy={busy}>
-            {!result && !busy && <div className="bs-desk__status"><ShieldCheck className="h-6 w-6 text-primary" aria-hidden="true" /><h2 className="mt-3 text-xl font-semibold">One canonical price, fully auditable</h2><p className="mt-2 max-w-lg text-sm text-muted-foreground">Run the contract to reconcile call, put, parity, signed portfolio Greeks and exact spot, volatility and time shocks.</p></div>}
+            {!result && !busy && <div className="bs-desk__status bs-editorial__ready">
+              <div className="bs-editorial__status-label tool-workspace__caption"><ShieldCheck size={15} aria-hidden="true" />Pricing result</div>
+              <h2>One canonical price, <em>fully auditable</em></h2>
+              <p>Run the contract to reconcile call, put, parity, signed portfolio Greeks and exact spot, volatility and time shocks.</p>
+            </div>}
             {busy && <div className="bs-desk__status" role="status"><Loader2 className="h-6 w-6 motion-safe:animate-spin text-primary" aria-hidden="true" /><p className="mt-3 text-sm text-muted-foreground">Pricing and binding evidence locally…</p></div>}
             {result && <div data-bs-results="true" className="space-y-5">
               <section className="bs-desk__result" aria-label="Quote summary">
-                <div className="bs-desk__quote" data-quote-mode={result.input.quoteMode}>
-                  <div>
-                    <h2 className="tool-workspace__caption uppercase">{result.input.optionType} · Selected unit price</h2>
-                    <p className="bs-desk__price">{formatMoney(result.selected.unitPrice, resultCurrency)}</p>
-                  </div>
-                  {result.input.quoteMode === 'market_price' && <div className="bs-desk__implied">
-                    <p className="tool-workspace__caption uppercase">Implied volatility</p>
-                    <p className="bs-desk__price">{formatPercent(result.quote.impliedVolatility, 4)}</p>
-                  </div>}
-                  {result.selected.limit !== 'regular' && <span className="bs-desk__limit tool-workspace__caption">{result.selected.limit.replaceAll('_', ' ')}</span>}
+                <div className="bs-editorial__quote-spread">
+                  <div className="bs-desk__quote" data-quote-mode={result.input.quoteMode}>
+                    <div>
+                      <h2 className="tool-workspace__caption uppercase">{result.input.optionType} · Selected unit price</h2>
+                      <p className="bs-desk__price">{formatMoney(result.selected.unitPrice, resultCurrency)}</p>
+                    </div>
+                    {result.input.quoteMode === 'market_price' && <div className="bs-desk__implied">
+                      <p className="tool-workspace__caption uppercase">Implied volatility</p>
+                      <p className="bs-desk__price">{formatPercent(result.quote.impliedVolatility, 4)}</p>
+                    </div>}
+                    {result.selected.limit !== 'regular' && <span className="bs-desk__limit tool-workspace__caption">{result.selected.limit.replaceAll('_', ' ')}</span>}
+                </div>
+                <dl className="bs-desk__context">
+                  <div><dt className="tool-workspace__caption">Portfolio value</dt><dd className="mt-1 font-mono text-sm">{formatMoney(result.selected.portfolioValue, resultCurrency, 2)}</dd></div>
+                  <div><dt className="tool-workspace__caption">Effective volatility</dt><dd className="mt-1 font-mono text-sm">{formatPercent(result.quote.impliedVolatility, 4)}</dd></div>
+                  <div><dt className="tool-workspace__caption">Put-call parity</dt><dd className={`mt-1 font-mono text-sm ${result.parity.holds ? 'text-emerald-500' : 'text-red-500'}`}>{result.parity.holds ? 'PASS' : 'FAIL'}</dd><dd className="tool-workspace__caption">residual {formatNumber(result.parity.residual, 10)}</dd></div>
+                </dl>
                 </div>
                 <div className="bs-desk__risk-head">
                   <h3>Price sensitivities</h3>
@@ -283,36 +320,43 @@ const BlackScholesLab: React.FC = () => {
                     <dd>{formatNumber(value as number, 6)}</dd>
                   </div>)}
                 </dl>
-                <dl className="bs-desk__context">
-                  <div><dt className="tool-workspace__caption">Portfolio value</dt><dd className="mt-1 font-mono text-sm">{formatMoney(result.selected.portfolioValue, resultCurrency, 2)}</dd></div>
-                  <div><dt className="tool-workspace__caption">Effective volatility</dt><dd className="mt-1 font-mono text-sm">{formatPercent(result.quote.impliedVolatility, 4)}</dd></div>
-                  <div><dt className="tool-workspace__caption">Put-call parity</dt><dd className={`mt-1 font-mono text-sm ${result.parity.holds ? 'text-emerald-500' : 'text-red-500'}`}>{result.parity.holds ? 'PASS' : 'FAIL'}</dd><dd className="tool-workspace__caption">residual {formatNumber(result.parity.residual, 10)}</dd></div>
-                </dl>
               </section>
               <Tabs defaultValue="prices" onValueChange={(value) => {
                 if (value === 'audit' && sessionHistory.current) sessionHistory.current.open = true;
               }}>
                 <TabsList className="bs-desk__tabs flex h-auto w-full"><TabsTrigger value="prices">Call & put</TabsTrigger><TabsTrigger value="greeks">Greeks</TabsTrigger><TabsTrigger value="scenarios">Scenarios</TabsTrigger><TabsTrigger value="sensitivities">Sensitivities</TabsTrigger><TabsTrigger value="audit">Audit</TabsTrigger></TabsList>
                 <TabsContent value="prices" className="bs-desk__analysis">
-                  <h3>European call and put</h3>
-                  <Table className="bs-desk__comparison" aria-label="European option price comparison">
-                    <TableHeader><TableRow>
-                      <TableHead scope="col">Contract</TableHead>
-                      <TableHead scope="col" className="text-right">Unit price</TableHead>
-                      <TableHead scope="col" className="text-right">Signed position value</TableHead>
-                    </TableRow></TableHeader>
-                    <TableBody>{[result.call, result.put].map((option: typeof result.call) => {
-                      const selected = option.type === result.input.optionType;
-                      return <TableRow key={option.type} data-selected={selected}>
-                        <th scope="row">
-                          {option.type === 'call' ? 'European Call' : 'European Put'}
-                          {selected && <small>Selected</small>}
-                        </th>
-                        <TableCell className="text-right font-mono">{formatMoney(option.unitPrice, resultCurrency)}</TableCell>
-                        <TableCell className="text-right font-mono">{formatMoney(option.portfolioValue, resultCurrency, 2)}</TableCell>
-                      </TableRow>;
-                    })}</TableBody>
-                  </Table>
+                  <div className="bs-editorial__analysis-spread">
+                    <figure className="bs-editorial__figure" aria-labelledby="bs-spot-figure-title">
+                      <figcaption>
+                        <strong id="bs-spot-figure-title">Position value as spot moves</strong>
+                        <p>Signed portfolio value · {resultCurrency}</p>
+                      </figcaption>
+                      {sensitivityPlot('spot')}
+                      <p className="bs-editorial__axis-note">Spot ({resultCurrency}) · dashed line: base spot</p>
+                    </figure>
+                    <section className="bs-editorial__comparison">
+                    <h3 className="bs-editorial__comparison-heading">European call and put</h3>
+                    <Table className="bs-desk__comparison" aria-label="European option price comparison">
+                      <TableHeader><TableRow>
+                        <TableHead scope="col">Contract</TableHead>
+                        <TableHead scope="col" className="text-right">Unit price</TableHead>
+                        <TableHead scope="col" className="text-right">Signed position value</TableHead>
+                      </TableRow></TableHeader>
+                      <TableBody>{[result.call, result.put].map((option: typeof result.call) => {
+                        const selected = option.type === result.input.optionType;
+                        return <TableRow key={option.type} data-selected={selected}>
+                          <th scope="row">
+                            {option.type === 'call' ? 'European Call' : 'European Put'}
+                            {selected && <small>Selected</small>}
+                          </th>
+                          <TableCell className="text-right font-mono">{formatMoney(option.unitPrice, resultCurrency)}</TableCell>
+                          <TableCell className="text-right font-mono">{formatMoney(option.portfolioValue, resultCurrency, 2)}</TableCell>
+                        </TableRow>;
+                      })}</TableBody>
+                    </Table>
+                    </section>
+                  </div>
                   {result.quote.solver && <Alert className="bs-desk__note border-emerald-500/30">
                     <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                     <AlertTitle>Strict implied volatility converged</AlertTitle>
@@ -321,7 +365,24 @@ const BlackScholesLab: React.FC = () => {
                 </TabsContent>
                 <TabsContent value="greeks" className="bs-desk__analysis"><h3 className="font-semibold">Selected option Greeks</h3><p className="mt-1 text-xs text-muted-foreground">Unit and signed portfolio exposure. Vega and rho are per 1 percentage point; theta is per calendar day.</p><div className="bs-desk__table"><Table><TableHeader><TableRow><TableHead>Greek</TableHead><TableHead>Unit convention</TableHead><TableHead className="text-right">Unit</TableHead><TableHead className="text-right">Portfolio</TableHead></TableRow></TableHeader><TableBody>{Object.entries(result.selected.greeks).map(([greek, value]) => <TableRow key={greek}><TableCell className="capitalize font-medium">{greek}</TableCell><TableCell className="text-xs text-muted-foreground">{result.conventions[greek]}</TableCell><TableCell className="text-right font-mono">{formatNumber(value as number, 8)}</TableCell><TableCell className="text-right font-mono">{formatNumber(result.selected.portfolioGreeks[greek], 6)}</TableCell></TableRow>)}</TableBody></Table></div></TabsContent>
                 <TabsContent value="scenarios" className="bs-desk__analysis"><h3 className="font-semibold">Exact one-factor shocks</h3><p className="mt-1 text-xs text-muted-foreground">Every row reprices the selected option; unshocked factors stay at base, volatility floors explicitly at zero and time floors explicitly at expiry.</p><div className="bs-desk__table"><Table><TableHeader><TableRow><TableHead>Scenario</TableHead><TableHead className="text-right">Spot</TableHead><TableHead className="text-right">Vol</TableHead><TableHead className="text-right">T years</TableHead><TableHead className="text-right">Unit price</TableHead><TableHead className="text-right">Portfolio P&amp;L</TableHead></TableRow></TableHeader><TableBody>{result.scenarios.map((row: any) => <TableRow key={row.scenario}><TableCell className="font-medium">{row.scenario.replaceAll('_', ' ')}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.spot, 4)}</TableCell><TableCell className="text-right font-mono">{formatPercent(row.volatility, 2)}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.maturityYears, 6)}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.unitPrice, 6)}</TableCell><TableCell className={`text-right font-mono ${row.pnl >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{formatMoney(row.pnl, resultCurrency, 2)}</TableCell></TableRow>)}</TableBody></Table></div></TabsContent>
-                <TabsContent value="sensitivities" className="bs-desk__analysis"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">Position sensitivity</h3><p className="mt-1 text-xs text-muted-foreground">21 canonical points; signed portfolio value uses quantity × multiplier × position.</p></div><select aria-label="BS sensitivity axis" className={`${selectClassName} w-48`} value={sensitivityAxis} onChange={(event) => setSensitivityAxis(event.target.value as SensitivityAxis)}><option value="spot">Spot 60%–140%</option><option value="volatility">Volatility ±10 pts</option><option value="maturity">Maturity horizon</option></select></div><div className="bs-desk__chart" data-bs-sensitivity-chart="true"><ResponsiveContainer width="100%" height="100%"><LineChart data={sensitivityRows}><CartesianGrid strokeDasharray="3 3" opacity={0.25} /><XAxis dataKey="x" tickFormatter={xFormatter} /><YAxis tickFormatter={(value) => formatNumber(Number(value), 0)} /><Tooltip labelFormatter={(value) => `${sensitivityLabel}: ${xFormatter(Number(value))}`} formatter={(value) => [formatMoney(Number(value), resultCurrency, 2), 'Portfolio value']} /><ReferenceLine x={sensitivityAxis === 'spot' ? result.input.spot : sensitivityAxis === 'volatility' ? result.quote.impliedVolatility : result.input.maturityYears} stroke="#94a3b8" strokeDasharray="4 4" /><Line type="monotone" dataKey="portfolioValue" stroke="#3b82f6" strokeWidth={2} dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></div></TabsContent>
+                <TabsContent value="sensitivities" className="bs-desk__analysis">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold">Position sensitivity</h3>
+                      <p className="mt-1 text-xs text-muted-foreground">21 canonical points. Signed portfolio value uses quantity × multiplier × position.</p>
+                    </div>
+                    <select aria-label="BS sensitivity axis" className={`${selectClassName} w-48`} value={sensitivityAxis} onChange={(event) => setSensitivityAxis(event.target.value as SensitivityAxis)}>
+                      <option value="spot">Spot 60%–140%</option>
+                      <option value="volatility">Volatility ±10 pts</option>
+                      <option value="maturity">Maturity horizon</option>
+                    </select>
+                  </div>
+                  <figure className="bs-editorial__figure bs-editorial__detailed-figure">
+                    <figcaption className="tool-workspace__caption">Signed portfolio value · {resultCurrency}</figcaption>
+                    {sensitivityPlot(sensitivityAxis)}
+                    <p className="bs-editorial__axis-note">{{ spot: `Spot (${resultCurrency})`, volatility: 'Volatility (%)', maturity: 'Maturity (years)' }[sensitivityAxis]} · dashed line: base assumption</p>
+                  </figure>
+                </TabsContent>
                 <TabsContent value="audit" className="bs-desk__analysis">
                   <h3>Conventions &amp; evidence</h3>
                   <Alert className="bs-desk__note border-emerald-500/30">

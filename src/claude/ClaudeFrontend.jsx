@@ -1795,7 +1795,7 @@ function CourseDetailContent({route}) {
   const completedCount = [...completedModules].filter(index=>index>=0 && index<moduleCount).length;
 
   return (
-    <div className="container page research-reader">
+    <div className={`container page research-reader${c.id==='black-scholes'?' research-reader-editorial':''}`}>
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><Link to="/courses">courses</Link><i>›</i><span>{c.title.toLowerCase()}</span></>}
         title={c.title}
@@ -2841,14 +2841,29 @@ function CourseModuleReader({c, language='en', module, writtenLesson, formula, u
     ['Livrable', normalizeCourseMicrocopy(module.deliverable || 'Note de quote/risque avec decision'), 'clipboard-check'],
   ];
   const lessonWords = courseWordCount(writtenLesson?.body || '');
+  const editorial = c.id==='black-scholes';
+  const chapterTitle = editorial ? module.title.split(/(Black-Scholes|risk-neutral)/gi).map((part,index)=>
+    index%2 ? <span className="research-reader-term" key={index}>{part}</span> : part
+  ) : module.title;
+  const lessonLead = module.objective || module.situation || (language==='en'?'Read the authored lesson, reproduce its calculation and state the assumptions.':'Lire la leçon, reproduire le calcul et expliciter ses hypothèses.');
+  const repeatsDeskQuestion = editorial && writtenLesson?.body && lessonLead===normalizeCourseMicrocopy(module.situation || module.objective);
+  const FormulaBlock = editorial ? 'figure' : 'div';
+  const FormulaCaption = editorial ? 'figcaption' : 'div';
+  const formulaReference = formula && (
+    <FormulaBlock className="course-module-formula">
+      <FormulaCaption className="label" style={{marginBottom:10}}>Formula used on desk</FormulaCaption>
+      <LatexMarkdown content={`### ${formula.title}\n$$\n${formula.expression}\n$$\n${formula.usage}`}/>
+    </FormulaBlock>
+  );
+  const inlineFormula = editorial && writtenLesson?.body ? formulaReference : null;
 
   return (
     <article className="course-module-reader">
       <header className="course-module-reader-head">
         <div>
           <div className="section-eyebrow" style={{margin:0}}>// Module {selectedModuleIndex + 1} of {moduleCount}</div>
-          <h2 className="mono">{module.title}</h2>
-          <p className="text-2">{module.objective || module.situation || (language==='en'?'Read the authored lesson, reproduce its calculation and state the assumptions.':'Lire la leçon, reproduire le calcul et expliciter ses hypothèses.')}</p>
+          <h2 className="mono">{chapterTitle}</h2>
+          {!repeatsDeskQuestion && <p className="text-2">{lessonLead}</p>}
         </div>
         <div className="row" style={{gap:8,flexWrap:'wrap'}}>
           {lessonWords > 0 && <span className="mono mute research-reader-duration">About {Math.max(3, Math.ceil(lessonWords / 160))} min to read</span>}
@@ -2863,22 +2878,18 @@ function CourseModuleReader({c, language='en', module, writtenLesson, formula, u
           module={module}
           writtenLesson={writtenLesson}
           formula={formula}
+          inlineFormula={inlineFormula}
           uiBlocks={uiBlocks}
           lessonWords={lessonWords}
           onOpenScript={onOpenScript}
         />
       )}
-      {formula && (
-        <div className="course-module-formula">
-          <div className="label" style={{marginBottom:10}}>Formula used on desk</div>
-          <LatexMarkdown content={`### ${formula.title}\n$$\n${formula.expression}\n$$\n${formula.usage}`}/>
-        </div>
-      )}
+      {!inlineFormula && formulaReference}
     </article>
   );
 }
 
-function CourseWrittenLessonExperience({c, language='en', module, writtenLesson, formula, uiBlocks = [], lessonWords = 0, onOpenScript}) {
+function CourseWrittenLessonExperience({c, language='en', module, writtenLesson, formula, inlineFormula, uiBlocks = [], lessonWords = 0, onOpenScript}) {
   const courseSlug = COURSE_SCRIPT_SLUGS[c.id] || c.id;
   const sections = buildLessonSections(writtenLesson.body, language);
   const equationDemo = buildEquationDemo(c, module, formula);
@@ -2886,6 +2897,7 @@ function CourseWrittenLessonExperience({c, language='en', module, writtenLesson,
   const layout = getCourseLayout(courseSlug);
   const tone = layout?.tone || 'blue';
   const showMarket = showMarketOnLesson(courseSlug, writtenLesson.number);
+  const figureAfter = inlineFormula ? sections.findIndex(section=>section.icon==='activity') : -1;
   return (
     <div className={`course-written-lesson course-written-lesson-cockpit tone-${tone}`}>
       <div className="lesson-task-brief">
@@ -2896,18 +2908,22 @@ function CourseWrittenLessonExperience({c, language='en', module, writtenLesson,
 
       {sections.length > 0 && (
         <div className="lesson-section-grid">
-          {sections.map((section) => (
-            <section key={section.title} className="lesson-concept-card">
-              <h3 className="lesson-card-head">
-                <Icon name={section.icon} size={17} aria-hidden="true"/>
-                {section.title}
-              </h3>
-              <LatexMarkdown content={section.content}/>
-            </section>
+          {sections.map((section,index) => (
+            <React.Fragment key={section.title}>
+              <section className="lesson-concept-card">
+                <h3 className="lesson-card-head">
+                  <Icon name={section.icon} size={17} aria-hidden="true"/>
+                  {section.title}
+                </h3>
+                <LatexMarkdown content={section.content}/>
+              </section>
+              {index===figureAfter && inlineFormula}
+            </React.Fragment>
           ))}
         </div>
       )}
 
+      {figureAfter<0 && inlineFormula}
       {equationDemo && <EquationDemo demo={equationDemo}/>}
 
       {showMarket && <CourseMarketWidget slug={courseSlug}/>}

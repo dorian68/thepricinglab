@@ -22,6 +22,22 @@ const ticketRows = (ticket = {}) => [
   ['Position', `${ticket.position || 'long'} · ${format(ticket.quantity)} × ${format(ticket.multiplier)} units`],
 ];
 
+function EditorialBrief({ task, collapsible = false }) {
+  const prose = <><h2>The <em>brief.</em></h2><p>{task.brief}</p></>;
+  return <section className="il-editorial-brief" aria-label="The case brief">{collapsible ? <><div className="il-editorial-brief-desktop">{prose}</div><details className="il-editorial-brief-mobile"><summary>Read the full case brief</summary><p>{task.brief}</p></details></> : prose}</section>;
+}
+
+function EditorialTicket({ task, rows }) {
+  const cells = indices => indices.map(index => rows[index]).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>);
+  return <section className="il-ticket il-editorial-ticket" aria-label="Market ticket">
+    <header><span className="il-eyebrow">MODEL INPUTS</span><h2>Market <em>ticket</em></h2></header>
+    <dl className="il-editorial-ticket-contract">{cells([0,7])}</dl>
+    <dl className="il-editorial-ticket-core">{cells([1,2,6,3])}</dl>
+    <dl className="il-editorial-ticket-rates">{cells([4,5])}</dl>
+    <details><summary>Conventions and model assumptions</summary><ul>{(task.assumptions || []).map((line,i) => <li key={i}>{line}</li>)}{task.ticket?.shocks && <li>Calculator scenarios: spot ±{format(task.ticket.shocks.spotPct)}%, volatility ±{format(task.ticket.shocks.volPoints)} percentage points, and {format(task.ticket.shocks.days)} days forward. Use the direction requested in the brief.</li>}</ul></details>
+  </section>;
+}
+
 async function callInterview(path, token, body, method = body ? 'POST' : 'GET', options = {}) {
   let response;
   try { response = await fetch(`${getPracticeApiBase()}/interview${path}`, {
@@ -82,7 +98,7 @@ function Onboarding({ value, token, onSaved }) {
   </form>;
 }
 
-function Feedback({ attempt, task, token, onReviewed, onError }) {
+function Feedback({ attempt, task, token, onReviewed, onError, editorial = false }) {
   const feedback = attempt.feedback || {};
   const [criteria, setCriteria] = useState((attempt.self_review || attempt.review)?.criteria || { assumptions: false, decision: false, limitations: false });
   const [notes, setNotes] = useState((attempt.self_review || attempt.review)?.notes || '');
@@ -98,6 +114,7 @@ function Feedback({ attempt, task, token, onReviewed, onError }) {
     finally { setBusy(false); }
   };
   return <section className="il-feedback" aria-label="Your submitted attempt and correction" data-interview-feedback>
+    {editorial && <><EditorialBrief task={task}/><div className="il-editorial-review-label"><em>Review</em><span>Numerical check</span></div></>}
     <div className="il-feedback-title"><CheckCircle2 size={23}/><div><h2>{attempt.reference_only ? 'Reference opened for study' : numericalPass ? 'Your numerical answer checks out.' : 'Compare your answer with the calculation.'}</h2><p>{attempt.independent ? 'First recorded attempt, with no correction opened on this account. Practice is not proctored.' : token ? 'This is a reviewed attempt. It does not count as a new independent pass.' : 'Preview result — not saved to an account.'}</p></div></div>
     <div className="il-checks">{(feedback.checks || []).map(check => <div className={`il-check ${check.passed ? 'passed' : ''}`} key={check.id}>
       <div><strong>{check.label || check.id}</strong><span>{check.passed ? 'Within tolerance' : attempt.reference_only ? 'Reference' : 'Review this'}</span></div>
@@ -126,6 +143,7 @@ function InterviewWorkspace({ auth }) {
   const token = auth.session?.access_token || null;
   const owner = auth.user?.id || 'preview';
   const caseId = location.pathname.split('/').filter(Boolean)[1] || '';
+  const editorialPilot = caseId === 'call-quote';
   const variant = new URLSearchParams(location.search).get('variant') === 'transfer' ? 'transfer' : 'primary';
   const [catalog, setCatalog] = useState(null);
   const [state, setState] = useState(null);
@@ -246,7 +264,7 @@ function InterviewWorkspace({ auth }) {
   const caseOrder = catalog?.cases?.find(item => item.id === caseId)?.order;
   const accountRequired = taskErrorStatus === 401 || taskErrorStatus === 403;
   const ready = task && task.questions?.every(q => answers[q.id] !== undefined && String(answers[q.id]).trim() !== '' && Number.isFinite(Number(answers[q.id]))) && reasoning.trim().length >= 40 && reasoning.trim().split(/\s+/).length >= 8;
-  return <section className={`il-shell ${caseId ? 'il-desk' : 'il-gallery'}`} lang="en" aria-label="Pricing and Greeks Interview Lab" data-interview-lab>
+  return <section className={`il-shell ${caseId ? 'il-desk' : 'il-gallery'}${editorialPilot ? ' il-editorial-pilot' : ''}`} lang="en" aria-label="Pricing and Greeks Interview Lab" data-interview-lab>
     {!caseId ? <>
       <header className="il-hero">
         <div className="il-introduction"><div className="il-eyebrow"><span className="il-live-dot"/>PRICING & GREEKS · INTERVIEW LAB</div><h1>Turn a price into<br/><em>a defensible answer.</em></h1><p>Practise the calculation. Explain the hedge. Test the idea again with a changed assumption. A focused path for bank derivatives interviews.</p><span className="il-session-meta"><Clock3 size={14}/>6 cases · English · pilot access</span></div>
@@ -271,19 +289,19 @@ function InterviewWorkspace({ auth }) {
       <div className="il-case-top"><Link to="/interview"><ChevronLeft size={15}/>My preparation path</Link><span>{caseOrder ? `CASE ${String(caseOrder).padStart(2, '0')} OF ${String(catalog.cases.length).padStart(2, '0')} · ` : ''}{variant === 'transfer' ? 'TRANSFER CHECK · CHANGED ASSUMPTION' : 'PRACTICE CASE'}</span></div>
       {loading && <p className="il-loading" role="status">Opening your case…</p>}
       {task && task.id === caseId && task.variant === variant && <>
-        <header className="il-case-heading" data-case={task.id} data-variant={task.variant}><span className="il-eyebrow">{task.skill || 'PRICING & GREEKS'} · {task.variant === 'transfer' ? 'TRANSFER' : 'PRIMARY'}</span><h1>{task.title}</h1><p>{task.brief}</p>{!token && <span className="il-preview-note">Free preview · your result is not saved. Sign in for progress across devices.</span>}</header>
+        <header className="il-case-heading" data-case={task.id} data-variant={task.variant}><span className="il-eyebrow">{editorialPilot ? <><span>{task.skill || 'PRICING & GREEKS'}</span><em>{task.variant === 'transfer' ? 'Transfer case' : 'Primary case'}</em></> : <>{task.skill || 'PRICING & GREEKS'} · {task.variant === 'transfer' ? 'TRANSFER' : 'PRIMARY'}</>}</span><h1>{task.title}</h1>{!editorialPilot && <p>{task.brief}</p>}{!token && <span className="il-preview-note">Free preview · your result is not saved. Sign in for progress across devices.</span>}</header>
         <div className="il-case-grid" data-deliverable={task.id === 'quote-memo' ? 'memo' : 'calculation'}>
           <aside className="il-case-context" aria-label="Market ticket and working notes"><div className="il-context-stack">
-            <section className="il-ticket"><div className="il-eyebrow">THE TICKET</div><dl className="il-ticket-desktop">{marketRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><div className="il-ticket-mobile"><dl>{[1,2,6,3].map(index=>marketRows[index]).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><details className="il-ticket-additional"><summary><span>{marketRows[0]?.[1]} · r {format(100 * task.ticket.riskFreeRate)}% · q {format(100 * task.ticket.dividendYield)}%</span><small>Continuous rates · {marketRows[7]?.[1]}</small></summary><dl>{[0,4,5,7].map(index=>marketRows[index]).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details></div><details><summary>Conventions and model assumptions</summary><ul>{(task.assumptions || []).map((line, i) => <li key={i}>{line}</li>)}{task.ticket?.shocks && <li>Calculator scenarios: spot ±{format(task.ticket.shocks.spotPct)}%, volatility ±{format(task.ticket.shocks.volPoints)} percentage points, and {format(task.ticket.shocks.days)} days forward. Use the direction requested in the brief.</li>}</ul></details></section>
+            {editorialPilot ? <EditorialTicket task={task} rows={marketRows}/> : <section className="il-ticket"><div className="il-eyebrow">THE TICKET</div><dl className="il-ticket-desktop">{marketRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><div className="il-ticket-mobile"><dl>{[1,2,6,3].map(index=>marketRows[index]).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><details className="il-ticket-additional"><summary><span>{marketRows[0]?.[1]} · r {format(100 * task.ticket.riskFreeRate)}% · q {format(100 * task.ticket.dividendYield)}%</span><small>Continuous rates · {marketRows[7]?.[1]}</small></summary><dl>{[0,4,5,7].map(index=>marketRows[index]).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details></div><details><summary>Conventions and model assumptions</summary><ul>{(task.assumptions || []).map((line, i) => <li key={i}>{line}</li>)}{task.ticket?.shocks && <li>Calculator scenarios: spot ±{format(task.ticket.shocks.spotPct)}%, volatility ±{format(task.ticket.shocks.volPoints)} percentage points, and {format(task.ticket.shocks.days)} days forward. Use the direction requested in the brief.</li>}</ul></details></section>}
             <details className="il-context-notes" open={contextOpen} onToggle={event => setContextOpen(event.currentTarget.open)}><summary>Case objective, hints & pricing tool</summary><div className="il-case-aside"><section><span className="il-eyebrow">THE CONCEPT</span><h2>What this tests</h2><p>{task.concept_note}</p></section><section><button className="il-hint-toggle" aria-expanded={hint} onClick={() => setHint(!hint)}><Lightbulb size={17}/>{hint ? 'Hide the hints' : 'Need a starting point?'}</button>{hint && <ol>{(task.hints || []).map((line, i) => <li key={i}>{line}</li>)}</ol>}</section><section><h3>Work with the same inputs</h3><p>Use the calculator to explore the ticket. If you use it for your answer, say so in your reasoning; this is practice, not a proctored test.</p><Link className="il-tool-link" to={task.tool_url || '/tools/bs-pricer'}>Open the pricing tool <ArrowRight size={15}/></Link></section><section className="il-trust-note"><LockKeyhole size={16}/><p>Numbers are checked by a deterministic model. No AI score or expert review is claimed for your written argument.</p></section></div></details>
           </div></aside>
           <div className="il-task-main">
-          {token && !state && !stateError ? <p className="il-loading" role="status">Restoring your saved work…</p> : !visibleAttempt ? <form className="il-answer-form" onSubmit={submit}><h2>Your analysis</h2><p className="il-muted">Use the conventions in the ticket. Numerical tolerance is stated for each answer. Your reasoning stays separate from the calculation check.</p>
+          {token && !state && !stateError ? <p className="il-loading" role="status">Restoring your saved work…</p> : !visibleAttempt ? <form className="il-answer-form" onSubmit={submit}>{editorialPilot && <EditorialBrief task={task} collapsible/>}<h2>Your analysis</h2><p className="il-muted">Use the conventions in the ticket. Numerical tolerance is stated for each answer. Your reasoning stays separate from the calculation check.</p>
             <div className="il-numerical-questions">{task.questions.map(question => <label key={question.id} className="il-question"><span>{question.label}</span><div><input aria-label={question.label} type="number" step="any" required value={answers[question.id] ?? ''} onChange={e => setAnswers({ ...answers, [question.id]: e.target.value })}/><strong>{question.unit}</strong></div><small>Absolute tolerance ±{format(question.tolerance_abs)} {question.unit}</small></label>)}</div>
-            <label className="il-reasoning">{task.reasoning_prompt || 'Explain the assumptions, the hedge decision and one limitation.'}<textarea aria-label="Your reasoning" required minLength={40} maxLength={5000} rows={6} value={reasoning} onChange={e => setReasoning(e.target.value)} placeholder="Explain how you reached your answer and what you would tell the interviewer."/><small>At least 40 characters and eight words. Your argument is self-reviewed with the rubric after submission.</small></label>
+            <label className="il-reasoning">{editorialPilot ? <span className="il-editorial-reasoning-prompt">{task.reasoning_prompt || 'Explain the assumptions, the hedge decision and one limitation.'}</span> : task.reasoning_prompt || 'Explain the assumptions, the hedge decision and one limitation.'}<textarea aria-label="Your reasoning" required minLength={40} maxLength={5000} rows={6} value={reasoning} onChange={e => setReasoning(e.target.value)} placeholder="Explain how you reached your answer and what you would tell the interviewer."/><small>At least 40 characters and eight words. Your argument is self-reviewed with the rubric after submission.</small></label>
             <div className="il-actions"><button type="submit" className="btn btn-primary" disabled={!ready || busy}>{busy ? 'Checking your answer…' : previousAttempts.length ? 'Submit a reviewed retry' : 'Submit & check my answer'} <ArrowRight size={16}/></button><span className="il-muted">{token ? 'Submitted attempts are saved to your account' : 'Preview only · not saved'}</span></div>
             {token && <details className="il-disclosure"><summary>Prefer to study the reference first?</summary><p>Opening the reference marks this version as reviewed. A later answer to it will not count as an independent pass. You can still test a fresh transfer case.</p><button type="button" className="btn btn-outline" onClick={reveal} disabled={busy}>Reveal reference · study only</button></details>}
-          </form> : <Feedback key={visibleAttempt.id} attempt={visibleAttempt} task={task} token={token} onReviewed={() => refreshState().catch(cause => setError(cause.message))} onError={setError}/>}
+          </form> : <Feedback key={visibleAttempt.id} attempt={visibleAttempt} task={task} token={token} editorial={editorialPilot} onReviewed={() => refreshState().catch(cause => setError(cause.message))} onError={setError}/>}
           {previousAttempts.length > 0 && <details className="il-history"><summary>{previousAttempts.length} saved attempt{previousAttempts.length > 1 ? 's' : ''} for this version</summary>{previousAttempts.map(item => <button type="button" key={item.id} onClick={() => setAttempt(item)}><span>{item.created_at ? new Date(typeof item.created_at === 'number' ? item.created_at * 1000 : item.created_at).toLocaleString('en-GB') : 'Saved attempt'} · {item.numerical_pass ? 'Numerical check passed' : 'Needs review'}</span><small>{item.independent ? 'Independent' : 'Reviewed'}</small></button>)}</details>}
           {visibleAttempt && <button className="btn btn-ghost il-retry" onClick={() => { restoredPhase.current = `${owner}:${caseId}:${variant}`; setAttempt(null); submitKey.current = null; }}><RotateCcw size={14}/>Practise this version again · reviewed retry</button>}
           </div>

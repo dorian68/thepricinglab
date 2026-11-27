@@ -675,3 +675,179 @@
     gap: 8px 12px;
   }
 }
+
+/* Black-Scholes editorial course reader pilot. */
+.research-reader-editorial .page-head {
+  margin-bottom: 12px;
+  padding-block: 16px 10px;
+}
+
+.research-reader-editorial .page-title {
+  font-size: clamp(26px, 2.5vw, 36px);
+}
+
+.research-reader-editorial .page-sub {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.research-reader-editorial .research-reader-language {
+  margin-bottom: 16px;
+  padding-block: 8px;
+}
+
+.research-reader-editorial .research-reader-lesson {
+  max-width: none;
+  margin-inline: 0;
+}
+
+.research-reader-editorial .course-module-reader-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px 20px;
+  padding-block: clamp(18px, 2.6vw, 34px) clamp(22px, 3.4vw, 42px);
+}
+
+.research-reader-editorial .course-module-reader-head .section-eyebrow {
+  color: var(--text-2);
+  letter-spacing: .14em;
+}
+
+.research-reader-editorial .course-module-reader-head h2 {
+  max-width: 23ch;
+  margin: 10px 0 0;
+  font-family: Georgia, serif;
+  font-size: clamp(38px, 4.8vw, 74px);
+  font-weight: 400;
+  line-height: .99;
+  letter-spacing: -.052em;
+  text-wrap: balance;
+}
+
+.research-reader-editorial .research-reader-term {
+  white-space: nowrap;
+}
+
+.research-reader-editorial .course-module-reader-head p {
+  max-width: 62ch;
+  margin-top: 14px;
+}
+
+.research-reader-editorial .course-module-reader-head > .row {
+  align-items: flex-end;
+  flex-direction: column;
+}
+
+.research-reader-editorial .lesson-task-brief {
+  max-width: 680px;
+  border-inline-start: 1px solid var(--red);
+}
+
+.research-reader-editorial .lesson-task-brief > p {
+  max-width: 44ch;
+  color: var(--text);
+  font-size: clamp(19px, 2.1vw, 28px);
+  font-style: italic;
+  line-height: 1.36;
+}
+
+.research-reader-editorial .lesson-section-grid {
+  gap: clamp(28px, 4.5vw, 58px);
+  margin: clamp(32px, 4.6vw, 60px) 0 34px;
+}
+
+.research-reader-editorial .lesson-concept-card {
+  padding: 0;
+}
+
+.research-reader-editorial .lesson-card-head {
+  margin: 0 0 14px;
+  font-size: clamp(25px, 2.5vw, 36px);
+}
+
+.research-reader-editorial .lesson-card-head svg {
+  display: none;
+}
+
+.research-reader-editorial .lesson-concept-card .course-script-markdown :is(p, li) {
+  font-size: clamp(16px, 1.18vw, 17px);
+  line-height: 1.75;
+}
+
+.research-reader-editorial .lesson-concept-card .course-script-markdown :is(p, ul, ol, blockquote) {
+  max-width: 64ch;
+}
+
+.research-reader-editorial .lesson-concept-card .katex-display {
+  border: 0;
+  border-inline-start: 1px solid var(--line-2);
+  background: transparent;
+}
+
+.research-reader-editorial .course-module-formula {
+  width: min(100%, 870px);
+  margin: 0;
+  padding: 19px 0 12px;
+  border-block: 1px solid var(--line-2);
+}
+
+.research-reader-editorial .course-module-formula .label {
+  color: var(--text-2);
+}
+
+.research-reader-editorial .course-module-formula .course-script-markdown h3 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.research-reader-editorial .course-module-formula .katex-display {
+  margin: 6px 0 8px;
+  padding: 12px 0;
+  border: 0;
+  font-size: clamp(16px, 1.85vw, 28px);
+}
+
+.research-reader-editorial .course-module-formula .course-script-markdown p {
+  max-width: 69ch;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.research-reader-editorial .course-module-uiblocks,
+.research-reader-editorial .course-equation-demo {
+  max-width: 870px;
+}
+
+@media (max-width: 899px) {
+  .research-reader-editorial .research-reader-layout .research-reader-rail .course-module-list {
+    padding: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  .research-reader-editorial .research-reader-rail .course-module-list > summary {
+    padding-block: 10px;
+  }
+}
+
+@media (max-width: 620px) {
+  .research-reader-editorial .course-module-reader-head {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 12px 24px;
+  }
+
+  .research-reader-editorial .course-module-reader-head > .row {
+    align-items: center;
+    flex-direction: row;
+    margin-top: 0;
+  }
+
+  .research-reader-editorial .course-module-reader-head h2 {
+    font-size: clamp(37px, 10.5vw, 56px);
+  }
+
+  .research-reader-editorial .research-reader-language {
+    margin-bottom: 10px;
+  }
+}
