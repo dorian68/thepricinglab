@@ -118,6 +118,7 @@
   min-height: 42px;
   padding-block: 9px;
   border-radius: var(--radius-xs);
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -127,6 +128,13 @@
 }
 
 .tool-workspace__picker [role="option"][data-state="checked"] svg { color: var(--red); }
+
+@media (max-width: 640px) {
+  .tool-workspace__picker [role="option"] {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
 
 .tool-workspace__header {
   padding: 14px 0 18px;
