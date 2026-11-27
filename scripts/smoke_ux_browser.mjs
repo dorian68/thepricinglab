@@ -63,12 +63,14 @@ try {
   const activeScene = hero.locator('[data-active="true"]');
   const homeAction = () => activeScene.getByRole('link');
   const payoffAction = () => hero.getByRole('link', { name: /Explore a payoff/ });
-  const interviewAction = () => page.getByRole('link', { name: 'Try the free case', exact: true });
+  const interviewAction = () => activeScene.getByRole('link', { name: 'See an interview case', exact: true });
 
   await step('Clear starting point and quieter hierarchy', async () => {
     await go('/');
     assert.equal(await activeScene.getAttribute('data-scene'), 'hidden-risk');
+    assert.equal(await hero.locator('[data-scene]').count(), 1);
     assert.equal(await hero.getByRole('link').count(), 1);
+    assert.equal(await hero.getByRole('button').count(), 0);
     assert.equal(await payoffAction().getAttribute('href'), '/tools/payoff');
     const appearance = await page.evaluate(() => {
       const selectors = ['.quant-hero', '.quant-hero [data-active="true"] canvas'];
@@ -127,16 +129,15 @@ try {
     return `source SHA verified; SVG=${Buffer.byteLength(svg)} bytes; original symbol/letter contour IoU=${fidelity.symbolIoU.toFixed(4)}/${fidelity.letterIoU.toFixed(4)}`;
   });
 
-  await step('A new homepage visit starts with risk and offers the pricing surface', async () => {
+  await step('A new homepage visit opens the simulated market scene', async () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await hero.locator('[data-scene="hidden-risk"][data-active="true"] canvas').waitFor();
-    await hero.getByRole('button', { name: 'The Pricing Surface' }).click();
-    await hero.locator('[data-scene="pricing-surface"][data-active="true"] canvas').waitFor();
-    assert.match(await activeScene.innerText(), /educational scenario/i);
-    assert.equal(await hero.locator('[data-active="true"]').count(), 1);
-    assert.equal(await activeScene.getByRole('link').getAttribute('href'), '/tools/bs-pricer');
+    await hero.locator('[data-scene="market-smile"][data-active="true"] canvas').waitFor();
+    assert.match(await activeScene.innerText(), /simulated scenario/i);
+    assert.equal(await hero.locator('[data-scene]').count(), 1);
+    assert.equal(await hero.getByRole('button').count(), 0);
+    assert.equal(await interviewAction().getAttribute('href'), '/interview/call-quote');
     assert.ok(await interviewAction().isVisible());
-    return 'a visit opens with risk, the pricing scene has a free calculator and educational label';
+    return 'a reload opens Market Smile alone with its simulation label and the interview action';
   });
 
   await step('Anonymous activation from both hero actions', async () => {
@@ -150,7 +151,8 @@ try {
       await page.route(url => url.pathname.endsWith('/interview/cases/call-quote') && url.searchParams.get('variant') === 'primary',
         route => route.fulfill({ json: task, headers }));
     }
-    await interviewAction().click();
+    await interviewAction().focus();
+    await page.keyboard.press('Enter');
     await page.waitForURL('**/interview/call-quote');
     await page.locator('.il-case-heading[data-case="call-quote"][data-variant="primary"]').waitFor();
     await page.getByText('Free preview · your result is not saved.', { exact: false }).waitFor();

@@ -42,14 +42,13 @@ try {
   requireMarkers(heroSource, [
     'className="quant-hero"',
     "'hidden-risk'",
-    "'pricing-surface'",
+    "'market-smile'",
     'aria-label="Quantitative Canvas"',
-    'data-scene={id}',
-    'aria-roledescription="carousel"',
-    'Pause scene rotation',
-    'prefers-reduced-motion',
-    '12_000',
+    'data-scene=',
   ], 'hero scene hooks');
+  if (/\b(?:setTimeout|setInterval)\s*\(|aria-roledescription\s*=\s*['"]carousel['"]|quant-scene-navigation/.test(heroSource)) {
+    throw new Error('The homepage hero must select a single scene per visit without a timer or a carousel');
+  }
   pass(1, 'semantic shell hooks', 'home, Quantitative Canvas, typographic cards, CTA and SVG action-icon hooks present', 'validate composition balance');
 } catch (error) {
   fail(1, 'semantic shell hooks', error.message, 'restore the restyle hooks in ClaudeFrontend.jsx');

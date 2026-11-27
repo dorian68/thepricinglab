@@ -74,6 +74,7 @@ jobs:
           npm run smoke:teaching-scenarios
       - name: Verify learning hardening and executable practice references offline
         run: |
+          npm run smoke:visual-shell
           npm run smoke:product-hardening
           npm run smoke:product-cycle2
       - name: Exercise signed interview API and ownership without a private corpus

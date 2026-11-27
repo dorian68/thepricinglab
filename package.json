@@ -76,6 +76,7 @@
     "smoke:rum": "node scripts/audit_rum.mjs",
     "smoke:navigation-security": "node scripts/smoke_navigation_security.mjs",
     "smoke:visual-shell": "node scripts/smoke_visual_shell.mjs",
+    "smoke:quant-hero:browser": "node scripts/smoke_quant_hero.mjs",
     "smoke:ux:browser": "node scripts/smoke_ux_browser.mjs",
     "audit:site:browser": "node scripts/with_preview.mjs audit_site_browser.mjs --phase=after",
     "smoke:delivery:browser": "node scripts/with_preview.mjs smoke_delivery_browser.mjs",
