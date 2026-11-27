@@ -26,7 +26,7 @@ try {
   await page.route('https://**.supabase.co/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }));
   await page.route('http://127.0.0.1:8000/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }));
 
-  await step(1, 'Anonymous free route and trust contract', 'no session or entitlement', async () => { await page.goto(`${baseUrl}/tools/bs-pricer`, { waitUntil: 'networkidle' }); await page.getByRole('heading', { name: 'Black-Scholes Pricing & IV Lab', exact: true }).first().waitFor(); assert.equal(await page.getByText('Free', { exact: true }).count() > 0, true); const text = await page.locator('body').innerText(); for (const marker of ['Strict IV bounds', 'T=0 and σ=0 limits', 'ACT/365F', 'JSON + 2 CSV exports', 'One canonical price, fully auditable']) assert.ok(text.includes(marker), `missing ${marker}`); return 'free lab renders anonymously with explicit model, limiting cases, day count and evidence'; }, 'run ATM golden case');
+  await step(1, 'Anonymous free route and trust contract', 'no session or entitlement', async () => { await page.goto(`${baseUrl}/tools/bs-pricer`, { waitUntil: 'networkidle' }); await page.getByRole('heading', { name: 'Black-Scholes Pricing & IV Lab', exact: true }).first().waitFor(); assert.ok(await page.getByRole('button', { name: 'Run pricing analysis', exact: true }).isVisible()); const text = await page.locator('body').innerText(); for (const marker of ['Anonymous & free', 'Strict IV bounds', 'T=0 and σ=0 limits', 'ACT/365F', 'JSON + 2 CSV exports', 'One canonical price, fully auditable']) assert.ok(text.includes(marker), `missing ${marker}`); return 'free lab renders anonymously with explicit model, limiting cases, day count and evidence'; }, 'run ATM golden case');
 
   let price; let analysisId;
   await step(2, 'ATM pricing and parity', 'S=K=100; T=365d; r=5%; q=0%; vol=20%', async () => { await page.getByRole('button', { name: 'Run pricing analysis', exact: true }).click(); await page.locator('[data-bs-results="true"]').waitFor({ timeout: 20_000 }); const text = await page.locator('[data-bs-results="true"]').innerText(); assert.match(text, /USD 10\.4506/); assert.match(text, /PUT-CALL PARITY\s+PASS/i); assert.match(text, /European Call/); assert.match(text, /European Put/); assert.ok(workerRequests >= 1); const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'JSON', exact: true }).click()]); const json = JSON.parse(await downloadText(download)); price = json.selected.unitPrice; analysisId = json.analysisId; assert.ok(Math.abs(price - 10.4505756) < 1e-6); assert.equal(json.parity.holds, true); return `call=${price.toFixed(8)}; parity PASS; worker=${workerRequests}; SHA=${analysisId.slice(0, 12)}`; }, 'prove Greek units and exact scenarios');
@@ -48,7 +48,37 @@ try {
   await step(7, 'Sensitivity grid and success-only history', 'restore observed call then switch three axes', async () => { await page.getByLabel('BS market price').fill(String(price)); await page.getByRole('button', { name: 'Run pricing analysis', exact: true }).click(); await page.locator('[data-bs-results="true"]').waitFor({ timeout: 20_000 }); await page.getByRole('tab', { name: 'Sensitivities', exact: true }).click(); await page.locator('[data-bs-sensitivity-chart="true"] svg').waitFor({ timeout: 10_000 }); const axis = page.getByLabel('BS sensitivity axis'); await axis.selectOption('volatility'); await axis.selectOption('maturity'); await page.getByRole('tab', { name: 'Audit', exact: true }).click(); const history = await page.locator('[data-bs-history="true"]').innerText(); assert.match(history, /Run 1/); assert.match(history, /Run 2/); assert.match(history, /Run 3/); assert.doesNotMatch(history, /Run 4/); return '21-point spot/vol/maturity views render; failed attempt excluded from three-success history'; }, 'prove mobile layout and local privacy');
 
   await step(8, 'Mobile layout and privacy gate', '390×844 free IV analysis', async () => { await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, document: document.documentElement.scrollWidth, offenders: [...document.querySelectorAll('[data-black-scholes-lab="true"] *')].map((element) => { const rect = element.getBoundingClientRect(); return { tag: element.tagName, text: (element.textContent || '').trim().slice(0, 60), left: Math.round(rect.left), right: Math.round(rect.right) }; }).filter((item) => item.right > document.documentElement.clientWidth + 1 || item.left < -1).slice(0, 12) })); assert.deepEqual({ viewport: dimensions.viewport, document: dimensions.document }, { viewport: 390, document: 390 }, `mobile overflow: ${JSON.stringify(dimensions.offenders)}`); const runButton = page.getByRole('button', { name: 'Run pricing analysis', exact: true }); await runButton.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' })); const box = await runButton.boundingBox(); assert.ok(box && box.height >= 44); await page.screenshot({ path: path.join(shotsDirectory, 'black-scholes-mobile.png'), fullPage: true }); assert.equal(calculationLeaks.length, 0); assert.deepEqual(pageErrors, []); assert.deepEqual(consoleErrors, []); assert.deepEqual(criticalFailures, []); return `mobile=${dimensions.document}/${dimensions.viewport}; CTA=${Math.round(box.height)}px; errors=0; calculation leaks=0`; }, 'independent Technical RL validation');
-  console.log('[VERDICT] PASS · F-CAL10 anonymous access, pricing, IV, Greeks, scenarios, evidence, failures, history, mobile and privacy are production-browser-tested');
+  await step(9, 'Decimal and negative keyboard input', 'typed spot=104.25; risk-free rate=-1.5%', async () => {
+    await page.locator('summary').filter({ hasText: 'Rates and conventions' }).click();
+    const fields = [
+      { field: page.getByLabel('BS spot', { exact: true }), typed: '104.25' },
+      { field: page.getByLabel('BS risk-free rate', { exact: true }), typed: '-1.5' },
+    ];
+    for (const entry of fields) {
+      const { field, typed } = entry;
+      entry.original = await field.inputValue();
+      await field.fill('');
+      await field.pressSequentially(typed);
+      assert.equal(await field.inputValue(), typed);
+      await field.press('Tab');
+      assert.equal(await field.inputValue(), typed);
+    }
+
+    await page.getByRole('button', { name: 'Run pricing analysis', exact: true }).click();
+    await page.locator('[data-bs-results="true"]').waitFor();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'JSON', exact: true }).click()]);
+    const { input } = JSON.parse(await downloadText(download));
+    assert.equal(input.spot, 104.25);
+    assert.equal(input.riskFreeRate, -0.015);
+
+    for (const { field, original } of fields) {
+      await field.fill(original);
+      await field.press('Tab');
+      assert.equal(await field.inputValue(), original);
+    }
+    return 'keyboard values remain intact after blur, reach the canonical engine and can be restored';
+  }, 'independent Technical RL validation');
+  console.log('[VERDICT] PASS · F-CAL10 anonymous access, pricing, IV, Greeks, scenarios, evidence, failures, history, mobile, privacy and keyboard number editing are production-browser-tested');
 } finally {
   if (browser) await browser.close(); if (server && server.exitCode === null) { server.kill(); await new Promise((resolve) => server.once('exit', resolve)); } await rm(outputDirectory, { recursive: true, force: true });
 }

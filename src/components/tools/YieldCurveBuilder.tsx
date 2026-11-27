@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ComparisonLineChart, LineChart } from '@/components/ui/chart';
-import { Input } from '@/components/ui/input';
+import ToolInput from './ToolInput';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
@@ -429,7 +429,7 @@ const YieldCurveBuilder: React.FC = () => {
                       </TableCell>
                       <TableCell>
                         {hasStart ? (
-                          <Input
+                          <ToolInput
                             type="number"
                             step="0.01"
                             value={row.startYears}
@@ -440,7 +440,7 @@ const YieldCurveBuilder: React.FC = () => {
                         ) : <span className="text-muted-foreground">spot</span>}
                       </TableCell>
                       <TableCell>
-                        <Input
+                        <ToolInput
                           type="number"
                           step="0.01"
                           value={row.maturityYears}
@@ -451,7 +451,7 @@ const YieldCurveBuilder: React.FC = () => {
                       </TableCell>
                       <TableCell>
                         <div className="relative min-w-[150px]">
-                          <Input
+                          <ToolInput
                             type="number"
                             step={isFuture ? '0.01' : '0.001'}
                             value={row.quoteValue}
@@ -467,7 +467,7 @@ const YieldCurveBuilder: React.FC = () => {
                       </TableCell>
                       <TableCell>
                         {isFuture ? (
-                          <Input
+                          <ToolInput
                             type="number"
                             step="0.1"
                             value={row.convexityBp}

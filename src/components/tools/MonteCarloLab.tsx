@@ -26,7 +26,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import ToolInput from './ToolInput';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToolRegister } from '@/agent/toolControl';
@@ -248,46 +248,46 @@ const MonteCarloLab: React.FC = () => {
               <div className="flex items-center justify-between"><h2 className="font-semibold">Market & contract</h2><Badge variant="outline">{mode === 'risk_physical' ? 'Measure P' : 'Measure Q'}</Badge></div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1.5 text-xs text-muted-foreground">Spot
-                  <Input aria-label="MC spot" type="number" min="0.00000001" value={spot} onChange={(event) => invalidate(() => setSpot(Number(event.target.value)))} />
+                  <ToolInput aria-label="MC spot" type="number" min="0.00000001" value={spot} onChange={(event) => invalidate(() => setSpot(Number(event.target.value)))} />
                 </label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Volatility (%)
-                  <Input aria-label="MC volatility" type="number" min="0" max="500" step="0.1" value={volatilityPercent} onChange={(event) => invalidate(() => setVolatilityPercent(Number(event.target.value)))} />
+                  <ToolInput aria-label="MC volatility" type="number" min="0" max="500" step="0.1" value={volatilityPercent} onChange={(event) => invalidate(() => setVolatilityPercent(Number(event.target.value)))} />
                 </label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Horizon (days)
-                  <Input aria-label="MC horizon days" type="number" min="1" max="10950" value={maturityDays} onChange={(event) => invalidate(() => setMaturityDays(Number(event.target.value)))} />
+                  <ToolInput aria-label="MC horizon days" type="number" min="1" max="10950" value={maturityDays} onChange={(event) => invalidate(() => setMaturityDays(Number(event.target.value)))} />
                 </label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Time steps
-                  <Input aria-label="MC time steps" type="number" min="1" max="366" value={timeSteps} onChange={(event) => invalidate(() => setTimeSteps(Number(event.target.value)))} />
+                  <ToolInput aria-label="MC time steps" type="number" min="1" max="366" value={timeSteps} onChange={(event) => invalidate(() => setTimeSteps(Number(event.target.value)))} />
                 </label>
               </div>
 
               {mode === 'pricing_risk_neutral' ? <div className="space-y-3 rounded-md border bg-secondary/10 p-3" data-mc-pricing-inputs="true">
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="space-y-1 text-xs text-muted-foreground">Strike<Input aria-label="MC strike" type="number" min="0.00000001" value={strike} onChange={(event) => invalidate(() => setStrike(Number(event.target.value)))} /></label>
+                  <label className="space-y-1 text-xs text-muted-foreground">Strike<ToolInput aria-label="MC strike" type="number" min="0.00000001" value={strike} onChange={(event) => invalidate(() => setStrike(Number(event.target.value)))} /></label>
                   <label className="space-y-1 text-xs text-muted-foreground">Option<select aria-label="MC option type" className={selectClassName} value={optionType} onChange={(event) => invalidate(() => setOptionType(event.target.value as 'call' | 'put'))}><option value="call">Call</option><option value="put">Put</option></select></label>
-                  <label className="space-y-1 text-xs text-muted-foreground">Risk-free r (%)<Input aria-label="MC risk-free rate" type="number" step="0.1" value={riskFreeRatePercent} onChange={(event) => invalidate(() => setRiskFreeRatePercent(Number(event.target.value)))} /></label>
-                  <label className="space-y-1 text-xs text-muted-foreground">Dividend q (%)<Input aria-label="MC dividend yield" type="number" step="0.1" value={dividendYieldPercent} onChange={(event) => invalidate(() => setDividendYieldPercent(Number(event.target.value)))} /></label>
+                  <label className="space-y-1 text-xs text-muted-foreground">Risk-free r (%)<ToolInput aria-label="MC risk-free rate" type="number" step="0.1" value={riskFreeRatePercent} onChange={(event) => invalidate(() => setRiskFreeRatePercent(Number(event.target.value)))} /></label>
+                  <label className="space-y-1 text-xs text-muted-foreground">Dividend q (%)<ToolInput aria-label="MC dividend yield" type="number" step="0.1" value={dividendYieldPercent} onChange={(event) => invalidate(() => setDividendYieldPercent(Number(event.target.value)))} /></label>
                 </div>
                 <label className="space-y-1 text-xs text-muted-foreground">Payoff<select aria-label="MC payoff type" className={selectClassName} value={payoffType} onChange={(event) => invalidate(() => setPayoffType(event.target.value as 'european' | 'arithmetic_asian'))}><option value="european">European terminal payoff</option><option value="arithmetic_asian">Arithmetic Asian average</option></select></label>
               </div> : <div className="space-y-3 rounded-md border bg-secondary/10 p-3" data-mc-risk-inputs="true">
-                <label className="space-y-1 text-xs text-muted-foreground">Expected return μ (%)<Input aria-label="MC physical drift" type="number" step="0.1" value={physicalDriftPercent} onChange={(event) => invalidate(() => setPhysicalDriftPercent(Number(event.target.value)))} /></label>
+                <label className="space-y-1 text-xs text-muted-foreground">Expected return μ (%)<ToolInput aria-label="MC physical drift" type="number" step="0.1" value={physicalDriftPercent} onChange={(event) => invalidate(() => setPhysicalDriftPercent(Number(event.target.value)))} /></label>
                 <label className="space-y-1 text-xs text-muted-foreground">Loss confidence<select aria-label="MC confidence" className={selectClassName} value={confidence} onChange={(event) => invalidate(() => setConfidence(Number(event.target.value)))}><option value="0.95">95%</option><option value="0.99">99%</option></select></label>
                 <p className="rounded-md border border-amber-500/25 bg-amber-500/5 p-2 text-xs text-muted-foreground">Underlying-position risk: P&amp;L = position sign × quantity × multiplier × (S<sub>T</sub> − S<sub>0</sub>). Strike and option payoff are not used in P mode.</p>
               </div>}
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1.5 text-xs text-muted-foreground">Position<select aria-label="MC position" className={selectClassName} value={position} onChange={(event) => invalidate(() => setPosition(event.target.value as Position))}><option value="long">Long</option><option value="short">Short</option></select></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Currency<Input aria-label="MC currency" maxLength={3} value={currency} onChange={(event) => invalidate(() => setCurrency(event.target.value.toUpperCase()))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Quantity<Input aria-label="MC quantity" type="number" min="1" value={quantity} onChange={(event) => invalidate(() => setQuantity(Number(event.target.value)))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Multiplier<Input aria-label="MC multiplier" type="number" min="0.00000001" value={contractMultiplier} onChange={(event) => invalidate(() => setContractMultiplier(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Currency<ToolInput aria-label="MC currency" maxLength={3} value={currency} onChange={(event) => invalidate(() => setCurrency(event.target.value.toUpperCase()))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Quantity<ToolInput aria-label="MC quantity" type="number" min="1" value={quantity} onChange={(event) => invalidate(() => setQuantity(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Multiplier<ToolInput aria-label="MC multiplier" type="number" min="0.00000001" value={contractMultiplier} onChange={(event) => invalidate(() => setContractMultiplier(Number(event.target.value)))} /></label>
               </div>
             </Card>
 
             <Card className="space-y-4 p-5">
               <div className="flex items-center justify-between"><h2 className="font-semibold">Simulation contract</h2><Badge variant="outline">ACT/365F</Badge></div>
               <div className="grid grid-cols-2 gap-3">
-                <label className="space-y-1.5 text-xs text-muted-foreground">Paths N<Input aria-label="MC paths" type="number" min="100" max="50000" step="100" value={paths} onChange={(event) => invalidate(() => setPaths(Number(event.target.value)))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Seed<Input aria-label="MC seed" type="number" min="1" max="2147483646" value={seed} onChange={(event) => invalidate(() => setSeed(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Paths N<ToolInput aria-label="MC paths" type="number" min="100" max="50000" step="100" value={paths} onChange={(event) => invalidate(() => setPaths(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Seed<ToolInput aria-label="MC seed" type="number" min="1" max="2147483646" value={seed} onChange={(event) => invalidate(() => setSeed(Number(event.target.value)))} /></label>
               </div>
               <label className="space-y-1.5 text-xs text-muted-foreground">Variance method
                 <select aria-label="MC method" className={selectClassName} value={method} onChange={(event) => invalidate(() => setMethod(event.target.value as Method))}>

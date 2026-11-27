@@ -25,7 +25,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import ToolInput from './ToolInput';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
@@ -406,11 +406,11 @@ const RealizedVolatilityLab: React.FC = () => {
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">Source label</span>
-                <Input value={sourceLabel} maxLength={200} onChange={(event) => updateConfiguration(() => setSourceLabel(event.target.value))} />
+                <ToolInput value={sourceLabel} maxLength={200} onChange={(event) => updateConfiguration(() => setSourceLabel(event.target.value))} />
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">Symbol / series label</span>
-                <Input value={symbolLabel} maxLength={120} onChange={(event) => updateConfiguration(() => setSymbolLabel(event.target.value))} />
+                <ToolInput value={symbolLabel} maxLength={120} onChange={(event) => updateConfiguration(() => setSymbolLabel(event.target.value))} />
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">Price basis</span>
@@ -427,12 +427,12 @@ const RealizedVolatilityLab: React.FC = () => {
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">Annualization sessions</span>
-                <Input type="number" min={1} max={366} step={1} value={annualization} onChange={(event) => updateConfiguration(() => setAnnualization(Number(event.target.value)))} />
+                <ToolInput type="number" min={1} max={366} step={1} value={annualization} onChange={(event) => updateConfiguration(() => setAnnualization(Number(event.target.value)))} />
                 <span className="block text-[11px] text-muted-foreground">Quick conventions: 252 trading sessions or 365 calendar days.</span>
               </label>
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">Rolling window</span>
-                <Input type="number" min={5} max={252} step={1} value={rollingWindow} onChange={(event) => updateConfiguration(() => setRollingWindow(Number(event.target.value)))} />
+                <ToolInput type="number" min={5} max={252} step={1} value={rollingWindow} onChange={(event) => updateConfiguration(() => setRollingWindow(Number(event.target.value)))} />
                 <span className="block text-[11px] text-muted-foreground">Sessions per rolling point; requires window + one seed row.</span>
               </label>
             </div>

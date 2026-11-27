@@ -5,7 +5,7 @@ import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, Responsive
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import ToolInput from './ToolInput';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToolRegister } from '@/agent/toolControl';
@@ -40,6 +40,19 @@ const selectClassName = 'h-10 w-full rounded-md border border-input bg-backgroun
 const formatNumber = (value: number, digits = 4) => Number(value).toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: Math.min(2, digits) });
 const formatMoney = (value: number, currency: string, digits = 4) => `${currency} ${formatNumber(value, digits)}`;
 const formatPercent = (value: number, digits = 2) => `${formatNumber(value * 100, digits)}%`;
+
+function PricingTicketField({ label, unit, children }: { label: string; unit?: string; children: React.ReactNode }) {
+  return (
+    <label className="bs-editorial__field">
+      <span>{label}</span>
+      <span className="bs-editorial__value" data-unit={unit || undefined}>
+        {children}
+        {unit && <span className="bs-editorial__unit" aria-hidden="true">{unit}</span>}
+      </span>
+    </label>
+  );
+}
+
 
 const downloadTextFile = (fileName: string, content: string, mediaType: string) => {
   const objectUrl = URL.createObjectURL(new Blob([content], { type: `${mediaType};charset=utf-8` }));
@@ -233,53 +246,70 @@ const BlackScholesLab: React.FC = () => {
       <div data-black-scholes-lab="true" className="bs-editorial space-y-6">
         <div className="bs-desk__grid">
           <section className="bs-desk__parameters" aria-label="Market and contract parameters">
-            <div className="space-y-3">
+            <div className="bs-editorial__ticket">
               <div className="bs-editorial__ticket-head"><h2>Market &amp; contract</h2><span className="tool-workspace__caption">European</span></div>
               <div className="bs-desk__mode" role="group" aria-label="Quote objective">
                 <div className="bs-desk__mode-buttons">
                   <Button size="sm" variant={quoteMode === 'volatility' ? 'secondary' : 'ghost'} aria-pressed={quoteMode === 'volatility'} onClick={() => invalidate(() => setQuoteMode('volatility'))}>Price</Button>
                   <Button size="sm" variant={quoteMode === 'market_price' ? 'secondary' : 'ghost'} aria-pressed={quoteMode === 'market_price'} onClick={() => invalidate(() => setQuoteMode('market_price'))}>Implied vol</Button>
                 </div>
-                <Badge variant="outline">Free</Badge>
                 <p className="bs-desk__mode-description">{quoteMode === 'volatility' ? 'Price from declared volatility' : 'Implied volatility from observed option price'}</p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="space-y-1.5 text-xs text-muted-foreground">Option<select aria-label="BS option type" className={selectClassName} value={optionType} onChange={(event) => invalidate(() => setOptionType(event.target.value as OptionType))}><option value="call">Call</option><option value="put">Put</option></select></label>
-                <div className="self-end pb-2 text-right text-xs text-muted-foreground">{currency} · ACT/365F</div>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Spot<Input aria-label="BS spot" type="number" min="0.00000001" value={spot} onChange={(event) => invalidate(() => setSpot(Number(event.target.value)))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Strike<Input aria-label="BS strike" type="number" min="0.00000001" value={strike} onChange={(event) => invalidate(() => setStrike(Number(event.target.value)))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Maturity (days)<Input aria-label="BS maturity days" type="number" min="0" max="10950" value={maturityDays} onChange={(event) => invalidate(() => setMaturityDays(Number(event.target.value)))} /></label>
-                {quoteMode === 'volatility' ? <label className="space-y-1.5 text-xs text-muted-foreground">Volatility σ (%)<Input aria-label="BS volatility" type="number" min="0" max="500" step="0.1" value={volatilityPercent} onChange={(event) => invalidate(() => setVolatilityPercent(Number(event.target.value)))} /></label> : <label className="space-y-1.5 text-xs text-muted-foreground">Observed option price<Input aria-label="BS market price" type="number" min="0" step="0.0001" value={marketPrice} onChange={(event) => invalidate(() => setMarketPrice(Number(event.target.value)))} /></label>}
+              <div className="bs-editorial__quote-fields">
+                <PricingTicketField label="Option">
+                  <select aria-label="BS option type" className={selectClassName} value={optionType} onChange={(event) => invalidate(() => setOptionType(event.target.value as OptionType))}>
+                    <option value="call">Call</option>
+                    <option value="put">Put</option>
+                  </select>
+                </PricingTicketField>
+                <PricingTicketField label="Spot" unit={currency}>
+                  <ToolInput aria-label="BS spot" type="number" min="0.00000001" value={spot} onChange={(event) => invalidate(() => setSpot(Number(event.target.value)))} />
+                </PricingTicketField>
+                <PricingTicketField label="Strike" unit={currency}>
+                  <ToolInput aria-label="BS strike" type="number" min="0.00000001" value={strike} onChange={(event) => invalidate(() => setStrike(Number(event.target.value)))} />
+                </PricingTicketField>
+                <PricingTicketField label="Maturity" unit="days">
+                  <ToolInput aria-label="BS maturity days" type="number" min="0" max="10950" value={maturityDays} onChange={(event) => invalidate(() => setMaturityDays(Number(event.target.value)))} />
+                </PricingTicketField>
+                {quoteMode === 'volatility' ? (
+                  <PricingTicketField key="volatility" label="Volatility σ" unit="%">
+                    <ToolInput aria-label="BS volatility" type="number" min="0" max="500" step="0.1" value={volatilityPercent} onChange={(event) => invalidate(() => setVolatilityPercent(Number(event.target.value)))} />
+                  </PricingTicketField>
+                ) : (
+                  <PricingTicketField key="market-price" label="Observed option price" unit={currency}>
+                    <ToolInput aria-label="BS market price" type="number" min="0" step="0.0001" value={marketPrice} onChange={(event) => invalidate(() => setMarketPrice(Number(event.target.value)))} />
+                  </PricingTicketField>
+                )}
               </div>
             </div>
+            <Button variant="finance" size="lg" className="bs-desk__run min-h-[44px] w-full" onClick={run} disabled={busy} data-bs-run="true"><Play className="mr-2 h-4 w-4" />{busy ? 'Calculating…' : 'Run pricing analysis'}</Button>
             <details>
-              <summary>Rates and conventions <span className="ml-1 font-mono text-xs text-muted-foreground">r {riskFreeRatePercent}% · q {dividendYieldPercent}%</span>{customMarket && <span className="ml-2 text-primary">Modified</span>}</summary>
+              <summary><span>Rates and conventions <small>r {riskFreeRatePercent}% · q {dividendYieldPercent}% · ACT/365F</small></span>{customMarket && <span className="text-primary">Modified</span>}</summary>
               <div className="grid grid-cols-2 gap-3 pb-2">
-                <label className="space-y-1.5 text-xs text-muted-foreground">Currency<Input aria-label="BS currency" maxLength={3} value={currency} onChange={(event) => invalidate(() => setCurrency(event.target.value.toUpperCase()))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Day-count<Input value="ACT/365F" readOnly aria-label="BS day count" /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Risk-free r (%)<Input aria-label="BS risk-free rate" type="number" step="0.1" value={riskFreeRatePercent} onChange={(event) => invalidate(() => setRiskFreeRatePercent(Number(event.target.value)))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Dividend q (%)<Input aria-label="BS dividend yield" type="number" step="0.1" value={dividendYieldPercent} onChange={(event) => invalidate(() => setDividendYieldPercent(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Currency<ToolInput aria-label="BS currency" maxLength={3} value={currency} onChange={(event) => invalidate(() => setCurrency(event.target.value.toUpperCase()))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Day-count<ToolInput value="ACT/365F" readOnly aria-label="BS day count" /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Risk-free r (%)<ToolInput aria-label="BS risk-free rate" type="number" step="0.1" value={riskFreeRatePercent} onChange={(event) => invalidate(() => setRiskFreeRatePercent(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Dividend q (%)<ToolInput aria-label="BS dividend yield" type="number" step="0.1" value={dividendYieldPercent} onChange={(event) => invalidate(() => setDividendYieldPercent(Number(event.target.value)))} /></label>
               </div>
               <p className="pb-2 text-xs text-muted-foreground">Rates and dividend yield are continuously compounded. Maturity is converted exactly as days ÷ 365. IV inversion rejects prices outside no-arbitrage and engine bounds.</p>
             </details>
 
             <details>
-              <summary>Position settings{positioned && <span className="ml-2 text-primary">Modified</span>}</summary>
+              <summary><span>Position settings</span>{positioned && <span className="text-primary">Modified</span>}</summary>
               <div className="grid grid-cols-2 gap-3 pb-2">
                 <label className="space-y-1.5 text-xs text-muted-foreground">Position<select aria-label="BS position" className={selectClassName} value={position} onChange={(event) => invalidate(() => setPosition(event.target.value as Position))}><option value="long">Long</option><option value="short">Short</option></select></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Quantity<Input aria-label="BS quantity" type="number" min="1" step="1" value={quantity} onChange={(event) => invalidate(() => setQuantity(Number(event.target.value)))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Multiplier<Input aria-label="BS multiplier" type="number" min="0.00000001" value={multiplier} onChange={(event) => invalidate(() => setMultiplier(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Quantity<ToolInput aria-label="BS quantity" type="number" min="1" step="1" value={quantity} onChange={(event) => invalidate(() => setQuantity(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Multiplier<ToolInput aria-label="BS multiplier" type="number" min="0.00000001" value={multiplier} onChange={(event) => invalidate(() => setMultiplier(Number(event.target.value)))} /></label>
               </div>
             </details>
             <details>
-              <summary>Exact shocks{customShocks && <span className="ml-2 text-primary">Modified</span>}</summary>
+              <summary><span>Exact shocks</span>{customShocks && <span className="text-primary">Modified</span>}</summary>
               <div className="grid grid-cols-2 gap-3 pb-2">
-                <label className="space-y-1.5 text-xs text-muted-foreground">Spot shock ± (%)<Input aria-label="BS spot shock" type="number" min="0" max="95" step="0.1" value={spotShockPercent} onChange={(event) => invalidate(() => setSpotShockPercent(Number(event.target.value)))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Vol shock ± (pts)<Input aria-label="BS volatility shock" type="number" min="0" max="500" step="0.1" value={volShockPointsPercent} onChange={(event) => invalidate(() => setVolShockPointsPercent(Number(event.target.value)))} /></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Time forward (days)<Input aria-label="BS days shock" type="number" min="0" max="10950" step="1" value={daysShock} onChange={(event) => invalidate(() => setDaysShock(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Spot shock ± (%)<ToolInput aria-label="BS spot shock" type="number" min="0" max="95" step="0.1" value={spotShockPercent} onChange={(event) => invalidate(() => setSpotShockPercent(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Vol shock ± (pts)<ToolInput aria-label="BS volatility shock" type="number" min="0" max="500" step="0.1" value={volShockPointsPercent} onChange={(event) => invalidate(() => setVolShockPointsPercent(Number(event.target.value)))} /></label>
+                <label className="space-y-1.5 text-xs text-muted-foreground">Time forward (days)<ToolInput aria-label="BS days shock" type="number" min="0" max="10950" step="1" value={daysShock} onChange={(event) => invalidate(() => setDaysShock(Number(event.target.value)))} /></label>
               </div>
             </details>
-            <Button variant="finance" size="lg" className="bs-desk__run mt-3 min-h-[44px] w-full" onClick={run} disabled={busy} data-bs-run="true"><Play className="mr-2 h-4 w-4" />{busy ? 'Calculating…' : 'Run pricing analysis'}</Button>
             {error && <Alert variant="destructive" className="mt-3" data-bs-error="true"><AlertTriangle className="h-4 w-4" /><AlertTitle>Analysis rejected</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           </section>
 

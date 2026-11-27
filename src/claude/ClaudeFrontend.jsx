@@ -1256,9 +1256,9 @@ function HomePage() {
       <QuantHero/>
       <div className="container">
         <nav className="gallery-entry" aria-label="Explore ThePricingLibrary">
-          <Link to="/courses"><span className="label">Learn</span><strong>Courses</strong><Icon name="arrow-right" size={15}/></Link>
-          <Link to="/tools"><span className="label">Calculate</span><strong>Tools</strong><Icon name="arrow-right" size={15}/></Link>
-          <Link to="/interview"><span className="label">Practise</span><strong>Interview Lab</strong><Icon name="arrow-right" size={15}/></Link>
+          <Link to="/courses"><span className="gallery-entry-action">Learn</span><span className="gallery-entry-destination"><strong>Courses</strong><Icon name="arrow-right" size={20}/></span></Link>
+          <Link to="/tools"><span className="gallery-entry-action">Calculate</span><span className="gallery-entry-destination"><strong>Tools</strong><Icon name="arrow-right" size={20}/></span></Link>
+          <Link to="/interview"><span className="gallery-entry-action">Practise</span><span className="gallery-entry-destination"><strong>Interview Lab</strong><Icon name="arrow-right" size={20}/></span></Link>
         </nav>
         <div className="home-market-context"><TopStrip/></div>
         <CurriculumPreview/>

@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import ToolInput from './ToolInput';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToolRegister } from '@/agent/toolControl';
@@ -84,9 +84,9 @@ const BondLab: React.FC = () => {
             <Card className="space-y-4 p-5">
               <div className="flex items-center justify-between"><h2 className="font-semibold">Contract & settlement</h2><Badge variant="outline">Regular</Badge></div>
               <div className="grid grid-cols-2 gap-3">
-                <label className="space-y-1 text-xs text-muted-foreground">Settlement<Input aria-label="Bond settlement date" type="date" value={settlementDate} onChange={(e) => invalidate(() => setSettlementDate(e.target.value))} /></label>
-                <label className="space-y-1 text-xs text-muted-foreground">Maturity<Input aria-label="Bond maturity date" type="date" value={maturityDate} onChange={(e) => invalidate(() => setMaturityDate(e.target.value))} /></label>
-                <label className="space-y-1 text-xs text-muted-foreground">Coupon (%)<Input aria-label="Bond coupon rate" type="number" min="0" max="100" step="0.01" value={couponPct} onChange={(e) => invalidate(() => setCouponPct(Number(e.target.value)))} /></label>
+                <label className="space-y-1 text-xs text-muted-foreground">Settlement<ToolInput aria-label="Bond settlement date" type="date" value={settlementDate} onChange={(e) => invalidate(() => setSettlementDate(e.target.value))} /></label>
+                <label className="space-y-1 text-xs text-muted-foreground">Maturity<ToolInput aria-label="Bond maturity date" type="date" value={maturityDate} onChange={(e) => invalidate(() => setMaturityDate(e.target.value))} /></label>
+                <label className="space-y-1 text-xs text-muted-foreground">Coupon (%)<ToolInput aria-label="Bond coupon rate" type="number" min="0" max="100" step="0.01" value={couponPct} onChange={(e) => invalidate(() => setCouponPct(Number(e.target.value)))} /></label>
                 <label className="space-y-1 text-xs text-muted-foreground">Coupons / year<select aria-label="Bond coupon frequency" className={selectClass} value={couponFrequency} onChange={(e) => invalidate(() => setCouponFrequency(Number(e.target.value)))}><option value={1}>Annual</option><option value={2}>Semi-annual</option><option value={4}>Quarterly</option><option value={12}>Monthly</option></select></label>
               </div>
               <label className="space-y-1 text-xs text-muted-foreground">Day count<select aria-label="Bond day count" className={selectClass} value={dayCount} onChange={(e) => invalidate(() => setDayCount(e.target.value as DayCount))}><option value="ACT/ACT ICMA">ACT/ACT ICMA</option><option value="30E/360">30E/360</option></select></label>
@@ -96,12 +96,12 @@ const BondLab: React.FC = () => {
             <Card className="space-y-4 p-5">
               <div className="flex items-center justify-between"><h2 className="font-semibold">Quote & position</h2><Badge variant="outline">per 100</Badge></div>
               <label className="space-y-1 text-xs text-muted-foreground">Quote input<select aria-label="Bond quote mode" className={selectClass} value={quoteMode} onChange={(e) => invalidate(() => setQuoteMode(e.target.value as QuoteMode))}><option value="yield">Yield-to-maturity</option><option value="clean_price">Clean price</option></select></label>
-              {quoteMode === 'yield' ? <label className="space-y-1 text-xs text-muted-foreground">Yield-to-maturity (%)<Input aria-label="Bond yield to maturity" type="number" step="0.01" value={yieldPct} onChange={(e) => invalidate(() => setYieldPct(Number(e.target.value)))} /></label> : <label className="space-y-1 text-xs text-muted-foreground">Clean price / 100<Input aria-label="Bond clean price" type="number" min="0.00000001" step="0.01" value={cleanPrice} onChange={(e) => invalidate(() => setCleanPrice(Number(e.target.value)))} /></label>}
+              {quoteMode === 'yield' ? <label className="space-y-1 text-xs text-muted-foreground">Yield-to-maturity (%)<ToolInput aria-label="Bond yield to maturity" type="number" step="0.01" value={yieldPct} onChange={(e) => invalidate(() => setYieldPct(Number(e.target.value)))} /></label> : <label className="space-y-1 text-xs text-muted-foreground">Clean price / 100<ToolInput aria-label="Bond clean price" type="number" min="0.00000001" step="0.01" value={cleanPrice} onChange={(e) => invalidate(() => setCleanPrice(Number(e.target.value)))} /></label>}
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 text-xs text-muted-foreground">Position<select aria-label="Bond position" className={selectClass} value={position} onChange={(e) => invalidate(() => setPosition(e.target.value as Position))}><option value="long">Long</option><option value="short">Short</option></select></label>
-                <label className="space-y-1 text-xs text-muted-foreground">Currency<Input aria-label="Bond currency" maxLength={3} value={currency} onChange={(e) => invalidate(() => setCurrency(e.target.value.toUpperCase()))} /></label>
-                <label className="col-span-2 space-y-1 text-xs text-muted-foreground">Nominal<Input aria-label="Bond notional" type="number" min="0.00000001" step="1000" value={notional} onChange={(e) => invalidate(() => setNotional(Number(e.target.value)))} /></label>
-                <label className="col-span-2 space-y-1 text-xs text-muted-foreground">Parallel shock (bp)<Input aria-label="Bond shock basis points" type="number" min="-5000" max="5000" step="1" value={shockBp} onChange={(e) => invalidate(() => setShockBp(Number(e.target.value)))} /></label>
+                <label className="space-y-1 text-xs text-muted-foreground">Currency<ToolInput aria-label="Bond currency" maxLength={3} value={currency} onChange={(e) => invalidate(() => setCurrency(e.target.value.toUpperCase()))} /></label>
+                <label className="col-span-2 space-y-1 text-xs text-muted-foreground">Nominal<ToolInput aria-label="Bond notional" type="number" min="0.00000001" step="1000" value={notional} onChange={(e) => invalidate(() => setNotional(Number(e.target.value)))} /></label>
+                <label className="col-span-2 space-y-1 text-xs text-muted-foreground">Parallel shock (bp)<ToolInput aria-label="Bond shock basis points" type="number" min="-5000" max="5000" step="1" value={shockBp} onChange={(e) => invalidate(() => setShockBp(Number(e.target.value)))} /></label>
               </div>
               <Button variant="finance" size="lg" className="min-h-[44px] w-full" data-bond-run="true" disabled={busy} onClick={run}><Play className="mr-2 h-4 w-4" />{busy ? 'Building schedule in worker…' : 'Price, solve & measure risk'}</Button>
               {error && <Alert variant="destructive" data-bond-error="true"><AlertTriangle className="h-4 w-4" /><AlertTitle>Bond analysis rejected</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}

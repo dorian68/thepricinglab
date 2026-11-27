@@ -1,8 +1,132 @@
 .tool-workspace {
+  --tool-control-border: color-mix(in srgb, var(--steel) 76%, var(--mute));
   max-width: 1512px;
   margin: 0 auto;
   padding: 14px clamp(16px, 3vw, 48px) 44px;
 }
+
+.tool-workspace label:has(> :is(input:not([type]), input[type="text"], input[type="number"], input[type="date"], select)) {
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.tool-workspace :is(input:not([type]), input[type="text"], input[type="number"], input[type="date"], select:where(:not([multiple]):not([size])), button[role="combobox"]) {
+  min-height: 42px;
+  padding-inline: 12px;
+  border: 1px solid var(--tool-control-border);
+  border-radius: var(--radius-xs);
+  background: var(--panel);
+  color: var(--white);
+  color-scheme: dark;
+  font-size: 14px;
+}
+
+.tool-workspace :is(input:not([type]), input[type="text"], input[type="number"], input[type="date"]) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-workspace :is(select:not([multiple]):not([size]), button[role="combobox"]) {
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+
+.tool-workspace input[readonly] {
+  background: transparent;
+  color: var(--text-2);
+}
+
+.tool-workspace :is(input:not([type]), input[type="text"], input[type="number"], input[type="date"], select, button[role="combobox"]):hover:not(:disabled):not([readonly]) {
+  border-color: var(--mute);
+}
+
+.tool-workspace :is(input:not([type]), input[type="text"], input[type="number"], input[type="date"], select, button[role="combobox"]):focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  .tool-workspace select:not([multiple]):not([size]),
+  .tool-workspace select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+
+  .tool-workspace select:not([multiple]):not([size]) {
+    align-items: center;
+    gap: 9px;
+  }
+
+  .tool-workspace select::picker-icon {
+    content: '';
+    width: 6px;
+    height: 6px;
+    flex: none;
+    margin-inline-start: auto;
+    border-right: 1.5px solid var(--text-2);
+    border-bottom: 1.5px solid var(--text-2);
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  .tool-workspace select:open::picker-icon {
+    transform: translateY(1px) rotate(225deg);
+  }
+
+  .tool-workspace select::picker(select) {
+    margin-block: 5px;
+    padding: 4px;
+    border: 1px solid var(--tool-control-border);
+    border-radius: var(--radius-sm);
+    background: var(--panel-2);
+    color: var(--white);
+    box-shadow: var(--shadow-panel);
+    font: 500 14px/1.4 var(--font-sans);
+  }
+
+  .tool-workspace select option {
+    min-height: 42px;
+    padding: 9px 10px;
+    gap: 8px;
+    border-radius: var(--radius-xs);
+    overflow-wrap: anywhere;
+  }
+
+  .tool-workspace select option:is(:hover, :focus-visible, :checked) {
+    background: var(--panel);
+    color: var(--white);
+  }
+
+  .tool-workspace select option::checkmark { color: var(--red); }
+}
+
+@media (max-width: 640px) {
+  .tool-workspace :is(input:not([type]), input[type="text"], input[type="number"], input[type="date"], select:not([multiple]):not([size]), button[role="combobox"]) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+.tool-workspace__picker[role="listbox"] {
+  border-color: color-mix(in srgb, var(--steel) 76%, var(--mute));
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--white);
+  box-shadow: var(--shadow-panel);
+}
+
+.tool-workspace__picker [role="option"] {
+  min-height: 42px;
+  padding-block: 9px;
+  border-radius: var(--radius-xs);
+  font-weight: 500;
+}
+
+.tool-workspace__picker [role="option"]:is([data-highlighted], [data-state="checked"]) {
+  background: var(--panel);
+  color: var(--white);
+}
+
+.tool-workspace__picker [role="option"][data-state="checked"] svg { color: var(--red); }
 
 .tool-workspace__header {
   padding: 14px 0 18px;
@@ -179,6 +303,14 @@
 .tool-workspace [data-yield-curve-builder] th,
 .tool-workspace [data-payoff-leg-table] th { white-space: nowrap; }
 
+.tool-workspace [data-payoff-leg-table] select { min-width: 5.5rem; }
+.tool-workspace [data-payoff-leg-table] td:nth-child(6) select { min-width: 9rem; }
+
+@media (max-width: 640px) {
+  .tool-workspace [data-payoff-leg-table] :is(th, td) { padding-inline: 8px; }
+  .tool-workspace [data-payoff-leg-table] th:first-child { min-width: 5rem; }
+}
+
 .tool-workspace__methodology summary {
   font: 500 11px/1.5 var(--font-mono);
 }
@@ -216,12 +348,6 @@
   gap: clamp(24px, 4vw, 64px);
 }
 
-.bs-desk__grid input,
-.bs-desk__grid select {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
 .bs-desk__parameters {
   align-self: start;
   min-width: 0;
@@ -233,10 +359,6 @@
 .bs-desk__parameters details {
   margin-top: 5px;
   border-top: 1px solid var(--line);
-}
-
-.bs-desk__parameters :is(input, select) {
-  border-radius: var(--radius-sm);
 }
 
 .bs-desk__parameters summary {

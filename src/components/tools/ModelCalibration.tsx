@@ -332,7 +332,7 @@ const ModelCalibration: React.FC = () => {
               <Label htmlFor="calibration-model" className="block text-sm font-medium mb-1">Model</Label>
               <Select value={selectedModel} disabled={isCalibrating} onValueChange={(value) => { setSelectedModel(value as ModelName); setCalibrationResults(null); setCalibrationError(''); }}>
                 <SelectTrigger id="calibration-model"><SelectValue /></SelectTrigger>
-                <SelectContent>
+                <SelectContent className="tool-workspace__picker">
                   <SelectItem value="black">Black — flat volatility</SelectItem>
                   <SelectItem value="sabr">SABR — Hagan lognormal</SelectItem>
                   <SelectItem value="heston">Heston — Fourier integration</SelectItem>
@@ -344,7 +344,7 @@ const ModelCalibration: React.FC = () => {
               <Label htmlFor="calibration-objective" className="block text-sm font-medium mb-1">Objective</Label>
               <Select value={objective} disabled={isCalibrating} onValueChange={(value) => { setObjective(value as ObjectiveName); setCalibrationResults(null); setCalibrationError(''); }}>
                 <SelectTrigger id="calibration-objective"><SelectValue /></SelectTrigger>
-                <SelectContent>
+                <SelectContent className="tool-workspace__picker">
                   <SelectItem value="volatility">Implied-volatility RMSE</SelectItem>
                   <SelectItem value="price">Normalized-price RMSE</SelectItem>
                 </SelectContent>
@@ -394,14 +394,14 @@ const ModelCalibration: React.FC = () => {
                   <Label htmlFor="calibration-maturity" className="block text-sm font-medium mb-1">Maturity</Label>
                   <Select value={selectedMaturity?.toString() ?? ''} onValueChange={(value) => setSelectedMaturity(Number(value))}>
                     <SelectTrigger id="calibration-maturity"><SelectValue /></SelectTrigger>
-                    <SelectContent>{getUniqueValues('maturity').map((maturity) => <SelectItem key={maturity} value={maturity.toString()}>{maturity}y</SelectItem>)}</SelectContent>
+                    <SelectContent className="tool-workspace__picker">{getUniqueValues('maturity').map((maturity) => <SelectItem key={maturity} value={maturity.toString()}>{maturity}y</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div>
                   <Label htmlFor="calibration-strike" className="block text-sm font-medium mb-1">Strike / moneyness</Label>
                   <Select value={selectedStrike?.toString() ?? ''} onValueChange={(value) => setSelectedStrike(Number(value))}>
                     <SelectTrigger id="calibration-strike"><SelectValue /></SelectTrigger>
-                    <SelectContent>{getUniqueValues('strike').map((strike) => <SelectItem key={strike} value={strike.toString()}>{strike}</SelectItem>)}</SelectContent>
+                    <SelectContent className="tool-workspace__picker">{getUniqueValues('strike').map((strike) => <SelectItem key={strike} value={strike.toString()}>{strike}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               </div>

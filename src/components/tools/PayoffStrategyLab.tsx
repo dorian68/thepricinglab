@@ -25,7 +25,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import ToolInput from './ToolInput';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToolRegister } from '@/agent/toolControl';
@@ -319,25 +319,25 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
             </Alert>
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1.5 text-xs text-muted-foreground">Spot
-                <Input type="number" min="0.000001" value={spot} onChange={(event) => invalidate(() => setSpot(Number(event.target.value)))} />
+                <ToolInput type="number" min="0.000001" value={spot} onChange={(event) => invalidate(() => setSpot(Number(event.target.value)))} />
               </label>
               <label className="space-y-1.5 text-xs text-muted-foreground">Volatility (%)
-                <Input type="number" min="0.0001" max="500" step="0.1" value={volatilityPercent} onChange={(event) => invalidate(() => setVolatilityPercent(Number(event.target.value)))} />
+                <ToolInput type="number" min="0.0001" max="500" step="0.1" value={volatilityPercent} onChange={(event) => invalidate(() => setVolatilityPercent(Number(event.target.value)))} />
               </label>
               <label className="space-y-1.5 text-xs text-muted-foreground">Maturity (days)
-                <Input type="number" min="1" max="36500" step="1" value={maturityDays} onChange={(event) => invalidate(() => setMaturityDays(Number(event.target.value)))} />
+                <ToolInput type="number" min="1" max="36500" step="1" value={maturityDays} onChange={(event) => invalidate(() => setMaturityDays(Number(event.target.value)))} />
               </label>
               <label className="space-y-1.5 text-xs text-muted-foreground">Risk-free rate (%)
-                <Input type="number" min="-100" max="100" step="0.1" value={riskFreeRatePercent} onChange={(event) => invalidate(() => setRiskFreeRatePercent(Number(event.target.value)))} />
+                <ToolInput type="number" min="-100" max="100" step="0.1" value={riskFreeRatePercent} onChange={(event) => invalidate(() => setRiskFreeRatePercent(Number(event.target.value)))} />
               </label>
               <label className="space-y-1.5 text-xs text-muted-foreground">Dividend yield (%)
-                <Input type="number" min="-100" max="100" step="0.1" value={dividendYieldPercent} onChange={(event) => invalidate(() => setDividendYieldPercent(Number(event.target.value)))} />
+                <ToolInput type="number" min="-100" max="100" step="0.1" value={dividendYieldPercent} onChange={(event) => invalidate(() => setDividendYieldPercent(Number(event.target.value)))} />
               </label>
               <label className="space-y-1.5 text-xs text-muted-foreground">Contract multiplier
-                <Input type="number" min="0.000001" step="1" value={contractMultiplier} onChange={(event) => invalidate(() => setContractMultiplier(Number(event.target.value)))} />
+                <ToolInput type="number" min="0.000001" step="1" value={contractMultiplier} onChange={(event) => invalidate(() => setContractMultiplier(Number(event.target.value)))} />
               </label>
               <label className="col-span-2 space-y-1.5 text-xs text-muted-foreground">Currency
-                <Input value={currency} maxLength={3} onChange={(event) => invalidate(() => setCurrency(event.target.value.toUpperCase()))} />
+                <ToolInput value={currency} maxLength={3} onChange={(event) => invalidate(() => setCurrency(event.target.value.toUpperCase()))} />
               </label>
             </div>
             <div className="rounded-md border bg-secondary/20 p-3 text-xs text-muted-foreground">
@@ -372,14 +372,14 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
                       <TableCell className="sticky left-0 z-10 bg-background font-mono text-xs">{leg.id}</TableCell>
                       <TableCell><select aria-label={`${leg.id} side`} className={selectClassName} value={leg.side} onChange={(event) => updateLeg(leg.id, { side: event.target.value as Side })}><option value="long">Long</option><option value="short">Short</option></select></TableCell>
                       <TableCell><select aria-label={`${leg.id} option type`} className={selectClassName} value={leg.type} onChange={(event) => updateLeg(leg.id, { type: event.target.value as OptionType })}><option value="call">Call</option><option value="put">Put</option></select></TableCell>
-                      <TableCell><Input aria-label={`${leg.id} strike (${currency} per unit)`} className={numberClassName} type="number" min="0.000001" value={leg.strike} onChange={(event) => updateLeg(leg.id, { strike: Number(event.target.value) })} /></TableCell>
-                      <TableCell><Input aria-label={`${leg.id} quantity (contracts)`} className={numberClassName} type="number" min="1" step="1" value={leg.quantity} onChange={(event) => updateLeg(leg.id, { quantity: Number(event.target.value) })} /></TableCell>
+                      <TableCell><ToolInput aria-label={`${leg.id} strike (${currency} per unit)`} className={numberClassName} type="number" min="0.000001" value={leg.strike} onChange={(event) => updateLeg(leg.id, { strike: Number(event.target.value) })} /></TableCell>
+                      <TableCell><ToolInput aria-label={`${leg.id} quantity (contracts)`} className={numberClassName} type="number" min="1" step="1" value={leg.quantity} onChange={(event) => updateLeg(leg.id, { quantity: Number(event.target.value) })} /></TableCell>
                       <TableCell><select aria-label={`${leg.id} premium source`} className={selectClassName} value={leg.premiumSource} onChange={(event) => {
                         const source = event.target.value as PremiumSource;
                         updateLeg(leg.id, { premiumSource: source, manualPremium: source === 'manual' ? Number(reference.toFixed(6)) : null });
                       }}><option value="model">BSM model</option><option value="manual">Manual entry</option></select></TableCell>
                       <TableCell>{leg.premiumSource === 'manual'
-                        ? <Input aria-label={`${leg.id} entry premium (${currency} per unit)`} className={numberClassName} type="number" min="0" step="0.01" value={leg.manualPremium ?? 0} onChange={(event) => updateLeg(leg.id, { manualPremium: Number(event.target.value) })} />
+                        ? <ToolInput aria-label={`${leg.id} entry premium (${currency} per unit)`} className={numberClassName} type="number" min="0" step="0.01" value={leg.manualPremium ?? 0} onChange={(event) => updateLeg(leg.id, { manualPremium: Number(event.target.value) })} />
                         : <span className="block text-right text-xs text-muted-foreground">model</span>}</TableCell>
                       <TableCell className="text-right font-mono text-xs">{formatNumber(reference, 4)}</TableCell>
                       <TableCell><Button variant="ghost" size="icon" aria-label={`Remove ${leg.id}`} onClick={() => removeLeg(leg.id)}><Trash2 className="h-4 w-4" /></Button></TableCell>
