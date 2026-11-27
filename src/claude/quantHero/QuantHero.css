@@ -99,17 +99,11 @@
 }
 
 .quant-risk-copy {
-  top: 12.8%;
+  top: 16%;
   left: var(--quant-gutter);
 }
 
 .quant-risk-copy h1 em { font-size: 1.13em; }
-
-.quant-risk-copy .quant-hero-cta {
-  min-width: clamp(216px, 19vw, 336px);
-  min-height: clamp(52px, 6.8vh, 70px);
-  font-size: clamp(16px, 1.3vw, 22px);
-}
 
 .quant-risk-focus, .quant-risk-strike, .quant-risk-legend, .quant-risk-hedge {
   position: absolute;
@@ -217,7 +211,7 @@
     height: clamp(710px, calc(100svh - 78px), 870px);
   }
 
-  .quant-risk-copy { top: 5.5%; }
+  .quant-risk-copy { top: 8%; }
 
   .quant-hero-copy h1, .quant-risk-copy h1 {
     font-size: clamp(40px, 12vw, 73px);
@@ -227,7 +221,6 @@
   .quant-hero-copy p { margin-top: 18px; font-size: clamp(17px, 4.35vw, 23px); }
   .quant-risk-copy p { max-width: calc(100vw - 2 * var(--quant-gutter)); }
   .quant-hero-cta { min-height: 45px; margin-top: 19px; padding-inline: 13px; }
-  .quant-risk-copy .quant-hero-cta { min-width: 177px; min-height: 46px; font-size: 14px; }
   .quant-risk-visual { top: 38%; bottom: 4%; }
   .quant-risk-shade {
     background: linear-gradient(#07090d 30%, #07090d00 48%, #07090d00 83%, #07090df0 100%);

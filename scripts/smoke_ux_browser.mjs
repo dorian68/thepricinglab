@@ -61,17 +61,21 @@ try {
   };
   const hero = page.getByRole('region', { name: 'Quantitative Canvas' });
   const activeScene = hero.locator('[data-active="true"]');
-  const homeAction = () => activeScene.getByRole('link');
-  const payoffAction = () => hero.getByRole('link', { name: /Explore a payoff/ });
-  const interviewAction = () => activeScene.getByRole('link', { name: 'See an interview case', exact: true });
+  const homeGallery = page.getByRole('navigation', { name: 'Explore ThePricingLibrary' });
+  const toolsGalleryLink = homeGallery.getByRole('link', { name: /Calculate Tools/ });
+  const interviewGalleryLink = page.getByRole('region', { name: 'Price a European call' })
+    .getByRole('link', { name: 'Try the free case', exact: true });
+  const assertSingleStaticScene = async () => {
+    assert.equal(await hero.locator('[data-scene]').count(), 1);
+    for (const role of ['link', 'button']) {
+      assert.equal(await hero.getByRole(role, { includeHidden: true }).count(), 0, `Hero contains a ${role}`);
+    }
+  };
 
   await step('Clear starting point and quieter hierarchy', async () => {
     await go('/');
     assert.equal(await activeScene.getAttribute('data-scene'), 'hidden-risk');
-    assert.equal(await hero.locator('[data-scene]').count(), 1);
-    assert.equal(await hero.getByRole('link').count(), 1);
-    assert.equal(await hero.getByRole('button').count(), 0);
-    assert.equal(await payoffAction().getAttribute('href'), '/tools/payoff');
+    await assertSingleStaticScene();
     const appearance = await page.evaluate(() => {
       const selectors = ['.quant-hero', '.quant-hero [data-active="true"] canvas'];
       const framed = selectors.filter((selector) => Array.from(document.querySelectorAll(selector)).some((element) => {
@@ -91,7 +95,7 @@ try {
     assert.ok(await activeScene.locator('canvas').isVisible());
     assert.equal(appearance.newsletterAfter, true);
     assert.equal(appearance.tickerMotion, 'none');
-    return 'Hidden Risk opens with one primary action and a borderless canvas; brand, newsletter placement and reduced ticker motion verified';
+    return 'Hidden Risk opens alone with a borderless canvas and no links or buttons; brand, newsletter placement and reduced ticker motion verified';
   });
 
   await step('Original brand artwork fidelity', async () => {
@@ -133,14 +137,11 @@ try {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await hero.locator('[data-scene="market-smile"][data-active="true"] canvas').waitFor();
     assert.match(await activeScene.innerText(), /simulated scenario/i);
-    assert.equal(await hero.locator('[data-scene]').count(), 1);
-    assert.equal(await hero.getByRole('button').count(), 0);
-    assert.equal(await interviewAction().getAttribute('href'), '/interview/call-quote');
-    assert.ok(await interviewAction().isVisible());
-    return 'a reload opens Market Smile alone with its simulation label and the interview action';
+    await assertSingleStaticScene();
+    return 'a reload opens Market Smile alone with its simulation label and no links or buttons';
   });
 
-  await step('Anonymous activation from both hero actions', async () => {
+  await step('Anonymous tool and interview routes from the homepage gallery', async () => {
     const fixturePath = process.env.TPL_UX_INTERVIEW_FIXTURE;
     if (fixturePath) {
       const { catalog, task } = JSON.parse(await readFile(fixturePath, 'utf8'));
@@ -151,7 +152,16 @@ try {
       await page.route(url => url.pathname.endsWith('/interview/cases/call-quote') && url.searchParams.get('variant') === 'primary',
         route => route.fulfill({ json: task, headers }));
     }
-    await interviewAction().focus();
+    const galleryLinks = [[toolsGalleryLink, '/tools'], [interviewGalleryLink, '/interview/call-quote']];
+    const heroNode = await hero.elementHandle();
+    for (const [link, href] of galleryLinks) {
+      assert.equal(await link.getAttribute('href'), href);
+      assert.ok(await link.isVisible());
+      assert.ok(await link.evaluate((node, heroElement) =>
+        Boolean(heroElement.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING), heroNode));
+    }
+    await heroNode.dispose();
+    await interviewGalleryLink.focus();
     await page.keyboard.press('Enter');
     await page.waitForURL('**/interview/call-quote');
     await page.locator('.il-case-heading[data-case="call-quote"][data-variant="primary"]').waitFor();
@@ -160,10 +170,12 @@ try {
     assert.ok(await page.getByRole('button', { name: 'Submit & check my answer', exact: true }).isDisabled());
     await page.locator('header .brand').click();
     await page.waitForURL(url => url.pathname === '/');
-    await payoffAction().click();
+    await toolsGalleryLink.click();
+    await page.waitForURL('**/tools');
+    await page.locator('.catalogue-grid').getByRole('link', { name: /Payoff Strategy Lab/ }).click();
     await page.waitForURL('**/tools/payoff');
     await page.getByRole('heading', { name: 'Starter plan required', exact: true }).waitFor();
-    return `payoff action reaches the existing Starter-gated route; the free case opens its answer form (${fixturePath ? 'canonical backend DTO fixture' : 'configured practice API'})`;
+    return `the Tools gallery and catalogue reach the Starter-gated payoff route; the homepage free-case link opens its answer form (${fixturePath ? 'canonical backend DTO fixture' : 'configured practice API'})`;
   });
 
   await step('Course search, filters, recovery and free reading', async () => {
@@ -233,20 +245,22 @@ try {
         await go(route);
         const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, document: document.documentElement.scrollWidth }));
         assert.deepEqual(dimensions, { viewport: width, document: width }, `${name} overflows at ${width}px`);
-        const action = route === '/' ? homeAction() : name === 'courses'
+        const action = route === '/' ? toolsGalleryLink : name === 'courses'
           ? page.getByRole('searchbox', { name: 'Search courses' })
           : page.getByRole('link', { name: 'Open Black-Scholes', exact: true });
         const box = await action.boundingBox();
         assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width, `${name} CTA size/position at ${width}px`);
         if (name === 'home') {
-          assert.ok(box.y + box.height < (width > 760 ? 1000 : 844), `primary CTA below first screen at ${width}px`);
+          await assertSingleStaticScene();
+          const heroBox = await hero.boundingBox();
+          assert.ok(heroBox && box.y >= heroBox.y + heroBox.height - 1, `Tools gallery overlaps the hero at ${width}px`);
           await page.screenshot({ path: path.join(shots, `after-home-${width}-top.png`) });
         }
         await page.screenshot({ path: path.join(shots, `after-${name}-${width}.png`), fullPage: true });
         matrix.push(`${name}@${width}`);
       }
     }
-    return `${matrix.length} home/catalogue layouts fit exactly at 1440/1080/760/480/390px; 44px actions; home activation above the fold`;
+    return `${matrix.length} home/catalogue layouts fit exactly at 1440/1080/760/480/390px; 44px actions; Tools gallery below the hero`;
   });
 
   await step('Home canvas and responsive original branding', async () => {
@@ -269,14 +283,15 @@ try {
       }
       assert.equal(documentWidth, width);
       assert.equal(await page.evaluate(() => window.scrollY), 0);
-      const button = await homeAction().boundingBox();
+      const heading = await hero.getByRole('heading', { level: 1 }).boundingBox();
       const canvas = await activeScene.locator('canvas').boundingBox();
-      assert.ok(button && button.height >= 44 && button.y + button.height < height);
+      await assertSingleStaticScene();
+      assert.ok(heading && heading.x >= 0 && heading.x + heading.width <= width && heading.y + heading.height < height);
       assert.ok(canvas && canvas.height > 150);
       const logo = await page.locator('header [data-brand-logo]').boundingBox();
       assert.ok(logo && logo.width>=180 && logo.height>=22 && logo.width/logo.height>7 && logo.x>=0 && logo.x+logo.width<=width);
       assert.ok((await page.locator('header .brand').boundingBox()).height>=44);
-      geometryEvidence.push({ width, height, canvas, button, logo });
+      geometryEvidence.push({ width, height, canvas, heading, logo });
       await page.screenshot({path:path.join(shots,`home-${width}.png`)});
       await page.locator('header.nav').screenshot({path:path.join(shots,`navbar-${width}.png`)});
     }
@@ -289,7 +304,7 @@ try {
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.setViewportSize({width:390,height:844});
     await go('/');
-    return 'original logo, canvas and first-screen action fit 1440/1080/960/800/760/480/390/320px; both motion preferences render';
+    return 'original logo, canvas and first-screen heading fit 1440/1080/960/800/760/480/390/320px; both motion preferences render';
   });
 
   await step('Mobile navigation, focus and assistant clearance', async () => {

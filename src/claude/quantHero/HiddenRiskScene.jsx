@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
 import SurfaceCanvas from './SurfaceCanvas';
 import { drawRiskSurface, riskScenario, strikeGamma } from './riskSurface.mjs';
 
@@ -36,7 +34,6 @@ export default function HiddenRiskScene() {
       <div className="quant-hero-copy quant-risk-copy">
         <h1>What does your<br /> hedge actually<br /> <em>protect?</em></h1>
         <p>Change one assumption. Watch the risk move.</p>
-        <Link className="quant-hero-cta" to="/tools/payoff">Explore a payoff <ArrowRight size={18} aria-hidden="true" /></Link>
       </div>
       <div className="quant-risk-legend">
         <strong>Black–Scholes Gamma</strong>

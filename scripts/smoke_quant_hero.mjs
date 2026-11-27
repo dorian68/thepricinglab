@@ -9,7 +9,7 @@ import { MARKET_SMILE_DATA, marketSmileVol } from '../src/claude/quantHero/marke
 // Run from the frontend directory after npm run build.
 const port = 4193;
 const baseUrl = `http://127.0.0.1:${port}`;
-const evidence = path.resolve(process.env.TPL_HERO_EVIDENCE_DIR || '../../reports/quantitative-canvas-navigation-restored');
+const evidence = path.resolve(process.env.TPL_HERO_EVIDENCE_DIR || '../../reports/quantitative-canvas-without-cta');
 const preview = spawn(process.execPath, [
   'node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort',
 ], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
@@ -17,11 +17,8 @@ let serverError = '';
 preview.stderr.on('data', chunk => { serverError += chunk; });
 preview.on('error', error => { serverError += error.message; });
 
-const hidden = { id: 'hidden-risk', heading: /What does your hedge actually protect\?/, action: /Explore a payoff/, route: '/tools/payoff' };
-const market = {
-  id: 'market-smile', heading: /The market is pricing a story\./,
-  action: /See an interview case/, route: '/interview/call-quote',
-};
+const hidden = { id: 'hidden-risk', heading: /What does your hedge actually protect\?/ };
+const market = { id: 'market-smile', heading: /The market is pricing a story\./ };
 const viewports = [[1920, 1080], [1440, 900], [1280, 720], [768, 1024], [390, 844]];
 const sceneKey = 'tpl.quantHero.nextScene.v1';
 const results = { viewports: [], steps: [] };
@@ -46,8 +43,9 @@ async function awaitScene(page, scene) {
   await sceneOn(hero, scene).getByRole('heading', { level: 1, name: scene.heading }).waitFor();
   assert.equal(await hero.locator('[data-scene]').count(), 1, 'Only the selected scene is mounted');
   assert.equal(await hero.getByRole('heading', { level: 1 }).count(), 1);
-  assert.equal(await hero.getByRole('link').count(), 1);
-  assert.equal(await hero.getByRole('button').count(), 0);
+  for (const role of ['link', 'button']) {
+    assert.equal(await hero.getByRole(role, { includeHidden: true }).count(), 0, `${scene.id} contains a ${role}`);
+  }
   assert.equal(await hero.getAttribute('aria-roledescription'), null);
   return hero;
 }
@@ -114,7 +112,6 @@ async function readCanvas(canvas) {
 async function inspectScene(page, hero, scene, viewport) {
   const active = sceneOn(hero, scene);
   const heading = active.getByRole('heading', { level: 1, name: scene.heading });
-  const action = active.getByRole('link', { name: scene.action });
   const canvas = active.locator('canvas');
   await heading.waitFor();
   await canvas.waitFor();
@@ -135,17 +132,14 @@ async function inspectScene(page, hero, scene, viewport) {
   });
   assert.equal(await active.evaluate(element => getComputedStyle(element).opacity), '1');
   assert.equal(await hero.getByRole('heading', { level: 1 }).count(), 1);
-  assert.equal(await action.getAttribute('href'), scene.route);
 
   const label = `${scene.id}-${viewport.width}x${viewport.height}`;
   await page.screenshot({ path: path.join(evidence, `${label}.png`), scale: 'css' });
-  const [headingBox, actionBox, paint] = await Promise.all([heading.boundingBox(), action.boundingBox(), readCanvas(canvas)]);
+  const [headingBox, paint] = await Promise.all([heading.boundingBox(), readCanvas(canvas)]);
   assertInViewport(headingBox, viewport, `${label} title`);
-  assertInViewport(actionBox, viewport, `${label} call to action`);
-  assert.ok(actionBox.height >= 44, `${label} call to action must be at least 44px tall`);
   assert.ok(paint.cssHeight > 150 && paint.painted > 250 && paint.raspberry > 8, `${label} surface is blank or lacks its focal color: ${JSON.stringify(paint)}`);
   assert.ok(paint.backingWidth / paint.cssWidth <= 2.05 && paint.backingHeight / paint.cssHeight <= 2.05, `${label} canvas pixel ratio exceeds 2`);
-  return { scene: scene.id, heading: headingBox, cta: actionBox, canvas: paint, screenshot: `${label}.png` };
+  return { scene: scene.id, heading: headingBox, canvas: paint, screenshot: `${label}.png` };
 }
 
 function observeMetrics(page) {
@@ -284,7 +278,7 @@ try {
   }
   results.steps.push({ name: 'Denied storage reads or writes preserve SPA alternation in memory' });
   results.verdict = 'PASS';
-  console.log('[VERDICT] PASS · Gamma and Market Smile alternate by homepage visit and remain fixed');
+  console.log('[VERDICT] PASS · Gamma and Market Smile alternate by homepage visit and remain fixed without links or buttons');
 } catch (error) {
   results.verdict = 'FAIL';
   results.error = error.message;

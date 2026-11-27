@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import SurfaceCanvas from './SurfaceCanvas';
 import { drawMarketSmile, MARKET_SMILE_ATM_VOL, MARKET_SMILE_SCENARIO } from './marketSmileRenderer.mjs';
 import './MarketSmileScene.css';
@@ -33,9 +32,6 @@ export default function MarketSmileScene() {
       <div className="quant-market-copy quant-hero-copy">
         <h1>The market is<br /> <em>pricing a story.</em></h1>
         <p>Learn to read the assumptions behind every number.</p>
-        <div className="quant-market-actions">
-          <Link className="quant-hero-cta" to="/interview/call-quote">See an interview case</Link>
-        </div>
       </div>
       <p className="quant-market-scenario">Simulated scenario</p>
       {layout && (
