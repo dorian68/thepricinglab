@@ -6,8 +6,9 @@ import { chromium } from 'playwright';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-// Production-preview UX journey. Run `npm run build` first; no auth or fixtures
-// are injected: the free starting point must work for a real anonymous visitor.
+// Production-preview UX journey. Run `npm run build` first. The browser stays
+// anonymous. TPL_UX_INTERVIEW_FIXTURE can supply canonical catalog and case data
+// for the Interview Lab when a preview has no reachable practice API.
 const baseUrl = 'http://127.0.0.1:4191';
 const shots = path.resolve(process.env.TPL_UX_EVIDENCE_DIR || `../../reports/visual-qa-${new Date().toISOString().slice(0, 10)}-brand-navbar`);
 const results = [];
@@ -58,15 +59,19 @@ try {
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   };
+  const hero = page.getByRole('region', { name: 'Quantitative Canvas' });
+  const activeScene = hero.locator('[data-active="true"]');
+  const homeAction = () => activeScene.getByRole('link');
+  const payoffAction = () => hero.getByRole('link', { name: /Explore a payoff/ });
+  const interviewAction = () => page.getByRole('link', { name: 'Try the free case', exact: true });
 
   await step('Clear starting point and quieter hierarchy', async () => {
     await go('/');
-    assert.equal(await page.locator('.hero-ctas a').count(), 2);
-    assert.equal(await page.locator('.hero-ctas .btn-primary').count(), 1);
-    assert.equal(await page.locator('.hero-ctas .btn-primary').getAttribute('href'), '/tools/bs-pricer');
-    assert.ok(await page.getByText('Free calculator · no account required', { exact: true }).isVisible());
+    assert.equal(await activeScene.getAttribute('data-scene'), 'hidden-risk');
+    assert.equal(await hero.getByRole('link').count(), 1);
+    assert.equal(await payoffAction().getAttribute('href'), '/tools/payoff');
     const appearance = await page.evaluate(() => {
-      const selectors = ['.home-hero', '.hero-left', '.hero-terminal', '.hero-chart-wrap', '.hero-path-stats', '.hero-trust-row span'];
+      const selectors = ['.quant-hero', '.quant-hero [data-active="true"] canvas'];
       const framed = selectors.filter((selector) => Array.from(document.querySelectorAll(selector)).some((element) => {
         const style = getComputedStyle(element);
         return ['Top', 'Right', 'Bottom', 'Left'].some((side) => parseFloat(style[`border${side}Width`]) > 0);
@@ -81,27 +86,10 @@ try {
     assert.equal(await page.locator('.brand-mark, .brand-wordmark, header .brand svg').count(), 0);
     assert.equal(await page.locator('header [data-brand-logo]').getAttribute('alt'), 'The Pricing Library');
     assert.equal(await page.locator('header [data-brand-logo]').getAttribute('src'), '/brand/thepricinglibrary-horizontal.svg');
-    assert.equal(await page.locator('.home-hero').getAttribute('data-hero-layout'),'signature');
-    const composition = await page.evaluate(()=>{
-      const hero = document.querySelector('.home-hero');
-      const intro = hero.querySelector('.hero-left').getBoundingClientRect();
-      const visual = hero.querySelector('.hero-demo-stage').getBoundingClientRect();
-      const style = getComputedStyle(hero);
-      const terminal = getComputedStyle(hero.querySelector('.hero-terminal'));
-      return {direction:style.flexDirection, stacked:visual.top>=intro.bottom, width:visual.width/hero.getBoundingClientRect().width, shadow:terminal.boxShadow, background:terminal.backgroundColor};
-    });
-    assert.equal(composition.direction,'column');
-    assert.equal(composition.stacked,true);
-    assert.ok(composition.width>=0.95);
-    assert.equal(composition.shadow,'none');
-    assert.equal(composition.background,'rgba(0, 0, 0, 0)');
-    assert.equal(await page.locator('.hero-chart-wrap svg line').count(),0);
+    assert.ok(await activeScene.locator('canvas').isVisible());
     assert.equal(appearance.newsletterAfter, true);
     assert.equal(appearance.tickerMotion, 'none');
-    assert.ok(await page.getByText('DETERMINISTIC DEMO', { exact: true }).isVisible());
-    assert.ok(await page.getByText('NOT LIVE MARKET DATA', { exact: true }).isVisible());
-    assert.ok(await page.getByText('Illustrative scenario · not a market feed', { exact: true }).isVisible());
-    return 'two entry actions; one primary; decorative frames absent; newsletter follows value; reduced motion and demo labels preserved';
+    return 'Hidden Risk opens with one primary action and a borderless canvas; brand, newsletter placement and reduced ticker motion verified';
   });
 
   await step('Original brand artwork fidelity', async () => {
@@ -139,60 +127,41 @@ try {
     return `source SHA verified; SVG=${Buffer.byteLength(svg)} bytes; original symbol/letter contour IoU=${fidelity.symbolIoU.toFixed(4)}/${fidelity.letterIoU.toFixed(4)}`;
   });
 
-  await step('Restored market chart and reproducible paths', async () => {
-    assert.ok(await page.locator('[data-hero-market-chart="true"]').isVisible());
-    assert.equal(await page.locator('[data-hero-pricer], .hero-pricing-controls, .hero-floating-stat').count(), 0);
-    const spot = Number(await page.locator('[data-hero-spot]').getAttribute('data-hero-spot'));
-    assert.equal(spot, 5872.34);
-    await page.locator('.hero-evidence-details summary').click();
-    const stat = async label => Number((await page.locator(`[data-hero-stat="${label}"] strong`).innerText()).replaceAll(',', ''));
-    const [open,high,low] = await Promise.all(['Open','High','Low'].map(stat));
-    assert.deepEqual([open,high,low],[5153.16,5918.93,5153.16]);
-    assert.ok(low <= open && open <= high && low <= spot && spot <= high);
-    await page.locator('.hero-evidence-details summary').click();
-    const red = page.locator('[data-hero-scenario-path="true"]');
-    const reference = page.locator('[data-hero-reference-path="true"]');
-    assert.equal(await red.getAttribute('stroke'),'#FF3654');
-    assert.equal(await reference.getAttribute('stroke'),'#8C96A6');
-    const before = [await red.getAttribute('d'), await reference.getAttribute('d')];
-    assert.ok(before.every(value=>value?.startsWith('M ')));
-    assert.notEqual(before[0], before[1]);
-    await go('/');
-    assert.deepEqual([await red.getAttribute('d'), await reference.getAttribute('d')],before);
-    assert.equal(Number(await page.locator('[data-hero-spot]').getAttribute('data-hero-spot')),spot);
-    return 'two stable SPX price paths restored; headline=5872.34; Open/High/Low bound the same scenario; mini-pricer, sliders and Delta tile absent';
+  await step('A new homepage visit starts with risk and offers the pricing surface', async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await hero.locator('[data-scene="hidden-risk"][data-active="true"] canvas').waitFor();
+    await hero.getByRole('button', { name: 'The Pricing Surface' }).click();
+    await hero.locator('[data-scene="pricing-surface"][data-active="true"] canvas').waitFor();
+    assert.match(await activeScene.innerText(), /educational scenario/i);
+    assert.equal(await hero.locator('[data-active="true"]').count(), 1);
+    assert.equal(await activeScene.getByRole('link').getAttribute('href'), '/tools/bs-pricer');
+    assert.ok(await interviewAction().isVisible());
+    return 'a visit opens with risk, the pricing scene has a free calculator and educational label';
   });
 
-  await step('Keyboard disclosure of chart provenance', async () => {
-    const details = page.locator('.hero-evidence-details');
-    const summary = details.locator('summary');
-    assert.equal(await details.getAttribute('open'), null);
-    assert.equal(await page.locator('.hero-secondary-grid').isVisible(), false);
-    await summary.focus();
-    const focus = await summary.evaluate((element) => ({ width: getComputedStyle(element).outlineWidth, style: getComputedStyle(element).outlineStyle }));
-    assert.equal(focus.width, '2px');
-    assert.equal(focus.style, 'solid');
-    await page.keyboard.press('Enter');
-    assert.notEqual(await details.getAttribute('open'), null);
-    const evidence = await page.locator('.hero-secondary-grid').innerText();
-    assert.match(evidence,/reproducible, simulated paths/);
-    assert.match(evidence,/not historical observations or current SPX quotes/);
-    assert.match(evidence,/not a forecast/);
-    await page.screenshot({ path: path.join(shots, 'after-home-expanded-1440.png'), fullPage: true });
-    await page.keyboard.press('Enter');
-    assert.equal(await details.getAttribute('open'), null);
-    return 'Enter opens/closes chart context; 2px focus; simulated/non-historical/non-live/non-forecast status explicit';
-  });
-
-  await step('Anonymous activation from the home action', async () => {
-    await page.locator('.hero-ctas .btn-primary').click();
-    await page.locator('[data-black-scholes-lab="true"]').waitFor();
-    await page.getByRole('button', { name: 'Run pricing analysis', exact: true }).click();
-    await page.locator('[data-bs-results="true"]').waitFor();
-    const output = await page.locator('[data-bs-results="true"]').innerText();
-    assert.match(output, /USD 10\.4506/);
-    assert.match(output, /PUT-CALL PARITY\s+PASS/i);
-    return 'home CTA reaches the actual free calculator; anonymous ATM call=USD 10.4506 with parity PASS';
+  await step('Anonymous activation from both hero actions', async () => {
+    const fixturePath = process.env.TPL_UX_INTERVIEW_FIXTURE;
+    if (fixturePath) {
+      const { catalog, task } = JSON.parse(await readFile(fixturePath, 'utf8'));
+      assert.equal(task.id, 'call-quote');
+      assert.equal(task.public_preview, true);
+      const headers = { 'access-control-allow-origin': baseUrl };
+      await page.route('**/interview/catalog', route => route.fulfill({ json: catalog, headers }));
+      await page.route(url => url.pathname.endsWith('/interview/cases/call-quote') && url.searchParams.get('variant') === 'primary',
+        route => route.fulfill({ json: task, headers }));
+    }
+    await interviewAction().click();
+    await page.waitForURL('**/interview/call-quote');
+    await page.locator('.il-case-heading[data-case="call-quote"][data-variant="primary"]').waitFor();
+    await page.getByText('Free preview · your result is not saved.', { exact: false }).waitFor();
+    assert.equal(await page.locator('.il-question input').count(), 2);
+    assert.ok(await page.getByRole('button', { name: 'Submit & check my answer', exact: true }).isDisabled());
+    await page.locator('header .brand').click();
+    await page.waitForURL(url => url.pathname === '/');
+    await payoffAction().click();
+    await page.waitForURL('**/tools/payoff');
+    await page.getByRole('heading', { name: 'Starter plan required', exact: true }).waitFor();
+    return `payoff action reaches the existing Starter-gated route; the free case opens its answer form (${fixturePath ? 'canonical backend DTO fixture' : 'configured practice API'})`;
   });
 
   await step('Course search, filters, recovery and free reading', async () => {
@@ -262,7 +231,9 @@ try {
         await go(route);
         const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, document: document.documentElement.scrollWidth }));
         assert.deepEqual(dimensions, { viewport: width, document: width }, `${name} overflows at ${width}px`);
-        const action = page.locator(route === '/' ? '.hero-ctas .btn-primary' : '.catalogue-start .btn');
+        const action = route === '/' ? homeAction() : name === 'courses'
+          ? page.getByRole('searchbox', { name: 'Search courses' })
+          : page.getByRole('link', { name: 'Open Black-Scholes', exact: true });
         const box = await action.boundingBox();
         assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width, `${name} CTA size/position at ${width}px`);
         if (name === 'home') {
@@ -276,65 +247,47 @@ try {
     return `${matrix.length} home/catalogue layouts fit exactly at 1440/1080/760/480/390px; 44px actions; home activation above the fold`;
   });
 
-  await step('Accepted Courbe signature, anchored quote and responsive original branding', async () => {
+  await step('Home canvas and responsive original branding', async () => {
     const geometryEvidence = [];
-    for (const width of [1440,1080,960,800,760,480,390,320]) {
-      await page.setViewportSize({width,height:width>760?1100:844});
+    for (const width of [1440, 1080, 960, 800, 760, 480, 390, 320]) {
+      const height = width > 760 ? 1100 : 844;
+      await page.setViewportSize({ width, height });
       await go('/');
-      assert.equal(await page.locator('.home-hero').getAttribute('data-hero-layout'),'signature');
-      const dimensions = await page.evaluate(()=>({viewport:document.documentElement.clientWidth,document:document.documentElement.scrollWidth,graph:document.querySelector('.hero-chart-wrap').getBoundingClientRect().height,border:getComputedStyle(document.querySelector('.hero-terminal')).borderTopWidth}));
-      if(dimensions.document!==width){
-        await page.screenshot({path:path.join(shots,`signature-overflow-${width}.png`),fullPage:true});
-        await writeFile(path.join(shots,`signature-overflow-${width}.json`),JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>!e.closest('.top-strip')&&e.getBoundingClientRect().width>0&&(e.getBoundingClientRect().right>innerWidth+.5||e.getBoundingClientRect().left<-.5)).map(e=>({tag:e.tagName,cls:e.getAttribute('class'),text:e.textContent.slice(0,80),left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))),null,2));
+      const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      if (documentWidth !== width) {
+        await page.screenshot({ path: path.join(shots, `hero-overflow-${width}.png`), fullPage: true });
+        const overflowing = await page.evaluate(() => [...document.querySelectorAll('body *')]
+          .filter(element => !element.closest('.top-strip'))
+          .map(element => {
+            const { width, left, right } = element.getBoundingClientRect();
+            return { element: element.tagName, className: element.getAttribute('class'), width, left, right };
+          })
+          .filter(({ width, left, right }) => width > 0 && (right > innerWidth + 0.5 || left < -0.5)));
+        await writeFile(path.join(shots, `hero-overflow-${width}.json`), JSON.stringify(overflowing, null, 2));
       }
-      assert.equal(dimensions.document,width);
-      assert.ok(dimensions.graph>150);
-      assert.equal(dimensions.border,'0px');
-      assert.equal(await page.evaluate(()=>window.scrollY),0);
-      const button = await page.locator('.hero-ctas .btn-primary').boundingBox();
-      assert.ok(button && button.height>=44 && button.y+button.height<(width>760?1100:844));
+      assert.equal(documentWidth, width);
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      const button = await homeAction().boundingBox();
+      const canvas = await activeScene.locator('canvas').boundingBox();
+      assert.ok(button && button.height >= 44 && button.y + button.height < height);
+      assert.ok(canvas && canvas.height > 150);
       const logo = await page.locator('header [data-brand-logo]').boundingBox();
       assert.ok(logo && logo.width>=180 && logo.height>=22 && logo.width/logo.height>7 && logo.x>=0 && logo.x+logo.width<=width);
       assert.ok((await page.locator('header .brand').boundingBox()).height>=44);
-      const geometry = await page.evaluate(()=>{
-        const graph = document.querySelector('.hero-chart-wrap');
-        const svg = graph.querySelector('svg');
-        const marker = svg.querySelector('[data-hero-endpoint]');
-        const point = svg.createSVGPoint(); point.x=Number(marker.getAttribute('cx')); point.y=Number(marker.getAttribute('cy'));
-        const endpoint = point.matrixTransform(svg.getScreenCTM());
-        const box = element=>{const rect=element.getBoundingClientRect();return {left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,width:rect.width,height:rect.height};};
-        const appearance=getComputedStyle(graph);
-        return {width:innerWidth,endpoint:{x:endpoint.x,y:endpoint.y},quote:box(document.querySelector('[data-hero-quote]')),copy:box(document.querySelector('.hero-left')),plot:box(graph),hero:box(document.querySelector('.home-hero')),opacity:appearance.opacity,mask:appearance.maskImage,stroke:getComputedStyle(svg.querySelector('[data-hero-scenario-path]')).strokeWidth};
-      });
-      assert.equal(geometry.opacity,'1');
-      assert.equal(geometry.mask,'none');
-      assert.equal(geometry.stroke,'2.6px');
-      assert.ok(geometry.plot.top>=geometry.copy.bottom,`Graph crosses intro at ${width}px`);
-      assert.ok(geometry.quote.top>=geometry.copy.bottom,`Quote crosses intro at ${width}px`);
-      assert.ok(geometry.quote.left>=0&&geometry.quote.right<=width,`Quote clipped at ${width}px`);
-      if(width>1000){
-        assert.ok(Math.abs(geometry.quote.left-geometry.endpoint.x-16)<2,`Quote not attached to point at ${width}px`);
-        assert.ok(Math.abs((geometry.quote.top+geometry.quote.bottom)/2-geometry.endpoint.y)<2,`Quote y anchor drift at ${width}px`);
-      } else {
-        assert.ok(Math.abs(geometry.quote.right-geometry.endpoint.x)<2,`Mobile quote x anchor drift at ${width}px`);
-        assert.ok(Math.abs(geometry.quote.bottom-geometry.endpoint.y+12)<2,`Mobile quote y anchor drift at ${width}px`);
-      }
-      geometryEvidence.push(geometry);
+      geometryEvidence.push({ width, height, canvas, button, logo });
       await page.screenshot({path:path.join(shots,`home-${width}.png`)});
       await page.locator('header.nav').screenshot({path:path.join(shots,`navbar-${width}.png`)});
     }
-    await writeFile(path.join(shots,'signature-geometry.json'),JSON.stringify(geometryEvidence,null,2));
+    await writeFile(path.join(shots, 'home-geometry.json'), JSON.stringify(geometryEvidence, null, 2));
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.setViewportSize({width:1440,height:1100});
     await go('/');
-    await page.locator('.hero-left').evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished)));
-    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
-    assert.ok((await page.locator('.hero-chart-wrap').boundingBox()).height>150);
+    assert.ok((await activeScene.locator('canvas').boundingBox()).height > 150);
     await page.screenshot({path:path.join(shots,'home-motion-1440.png')});
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.setViewportSize({width:390,height:844});
     await go('/');
-    return 'Courbe signature is the default; full-contrast curve, exact endpoint quote anchors and original logo fit 1440/1080/960/800/760/480/390/320px; normal/reduced motion; working calculator and course actions';
+    return 'original logo, canvas and first-screen action fit 1440/1080/960/800/760/480/390/320px; both motion preferences render';
   });
 
   await step('Mobile navigation, focus and assistant clearance', async () => {
@@ -381,8 +334,8 @@ try {
     }
     return `zero uncaught page/console errors or failed assets; ${new Set(canceledAssets).size} navigation-canceled lazy resources verified HTTP 200`;
   });
-  await writeFile(path.join(shots, 'ux-browser-results.json'), JSON.stringify({ verdict: 'PASS', checkedAt: new Date().toISOString(), scope: 'local production preview, F-WEB-11 accepted Courbe signature and existing brand/free journeys', results }, null, 2));
-  console.log('[VERDICT] PASS · F-WEB-11 Courbe signature, anchored price, original artwork and existing journeys verified');
+  await writeFile(path.join(shots, 'ux-browser-results.json'), JSON.stringify({ verdict: 'PASS', checkedAt: new Date().toISOString(), scope: 'local production preview, Quantitative Canvas and existing brand/free journeys', results }, null, 2));
+  console.log('[VERDICT] PASS · Quantitative Canvas, original brand artwork and existing journeys verified');
 } catch (error) {
   await mkdir(shots, { recursive: true });
   await writeFile(path.join(shots, 'ux-browser-results.json'), JSON.stringify({ verdict: 'FAIL', checkedAt: new Date().toISOString(), results, error: error.message }, null, 2));

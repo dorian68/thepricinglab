@@ -94,6 +94,7 @@ export default function LocalPreviewAuthProvider({ context: ContextProvider, Rea
     refreshEntitlement: bootstrap,
     signUp: async () => { selectMode('real'); return { confirmationRequired: true } },
     signIn: useRealAuthentication,
+    signInWithGoogle: useRealAuthentication,
     requestPasswordReset: useRealAuthentication,
     updatePassword: useRealAuthentication,
     signOut: async () => { selectMode('visitor') },

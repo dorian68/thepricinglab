@@ -303,7 +303,7 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
       ]}
     >
       <div data-payoff-strategy-lab="true" className="space-y-6 min-w-0">
-        <div className="grid gap-5 xl:grid-cols-[390px_minmax(0,1fr)]">
+        <div className="tool-workspace__columns tool-workspace__columns--portfolio">
           <Card className="h-fit space-y-5 p-5 min-w-0">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -343,9 +343,6 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
             <div className="rounded-md border bg-secondary/20 p-3 text-xs text-muted-foreground">
               Price, strike and premium are {currency || 'currency'} per underlying unit. Quantity counts contracts; multiplier converts to portfolio currency amounts.
             </div>
-            <Button variant="finance" size="lg" className="w-full" data-payoff-run="true" disabled={busy || legs.length === 0} onClick={() => void analyze()}>
-              <BarChart3 className="mr-2 h-4 w-4" /> {busy ? 'Analyzing…' : 'Analyze exact strategy'}
-            </Button>
           </Card>
 
           <div className="space-y-5 min-w-0">
@@ -391,29 +388,16 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
                 </Table>
               </div>
               <p className="text-xs text-muted-foreground sm:hidden">Swipe horizontally; the leg identifier stays pinned.</p>
+            <Button variant="finance" size="lg" className="min-h-[44px] w-full" data-payoff-run="true" disabled={busy || legs.length === 0} onClick={() => void analyze()}>
+              <BarChart3 className="mr-2 h-4 w-4" /> {busy ? 'Analyzing…' : 'Analyze exact strategy'}
+            </Button>
             </Card>
 
             {error && <Alert variant="destructive" data-payoff-error="true"><AlertTriangle className="h-4 w-4" /><AlertTitle>Analysis rejected</AlertTitle><AlertDescription>{error} No prior result is retained.</AlertDescription></Alert>}
             {!result && !error && <Card className="min-h-[260px] border-dashed p-8 grid place-items-center text-center" data-payoff-empty="true"><div className="max-w-md"><BarChart3 className="mx-auto h-9 w-9 text-primary" /><h3 className="mt-3 font-semibold">Ready for a fail-closed analysis</h3><p className="mt-2 text-sm text-muted-foreground">Choose a preset or edit the legs, then run the exact terminal-domain engine. Input edits invalidate prior results.</p></div></Card>}
 
-            {result && <div className="space-y-5 min-w-0" data-payoff-results="true">
-              <Card className="p-5 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap gap-2"><Badge className="bg-emerald-600"><CheckCircle2 className="mr-1 h-3 w-3" /> Validated</Badge><Badge variant="outline">Sₜ ≥ 0 exact tails</Badge><Badge variant="outline">{result.legs.length} legs</Badge></div>
-                    <h2 className="mt-3 text-xl font-semibold">Terminal P&L analyzed without chart-bound inference</h2>
-                    <p className="mt-1 text-xs text-muted-foreground">S={formatNumber(result.input.spot)} · σ={(result.input.volatility * 100).toFixed(2)}% · T={(result.input.timeToMaturity * 365).toFixed(0)}d · r={(result.input.riskFreeRate * 100).toFixed(2)}% · q={(result.input.dividendYield * 100).toFixed(2)}% · multiplier={formatNumber(result.input.contractMultiplier, 0)}</p>
-                    <p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">SHA-256 {result.analysisId}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" onClick={() => downloadTextFile(`tpl-payoff-${result.analysisId.slice(0, 10)}.json`, buildPayoffJson(result), 'application/json')}><FileJson className="mr-2 h-4 w-4" /> JSON evidence</Button>
-                    <Button variant="outline" size="sm" onClick={() => downloadTextFile(`tpl-payoff-curve-${result.analysisId.slice(0, 10)}.csv`, buildPayoffCurveCsv(result), 'text/csv')}><Download className="mr-2 h-4 w-4" /> Curve CSV</Button>
-                    <Button variant="outline" size="sm" onClick={() => downloadTextFile(`tpl-payoff-scenarios-${result.analysisId.slice(0, 10)}.csv`, buildPayoffScenarioCsv(result), 'text/csv')}><Download className="mr-2 h-4 w-4" /> Scenarios CSV</Button>
-                  </div>
-                </div>
-              </Card>
-
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {result && <div className="tool-workspace__report space-y-5 min-w-0" data-payoff-results="true">
+              <div className="tool-workspace__metric-strip">
                 {[
                   [netPremiumLabel, formatMoney(netPremiumAmount, resultCurrency), result.summary.netEntryPremium < 0 ? 'text-emerald-500' : ''],
                   ['Maximum profit', result.bounds.maxProfit.kind === 'unlimited' ? 'Unlimited ↑' : formatMoney(result.bounds.maxProfit.amount, resultCurrency), 'text-emerald-500'],
@@ -434,6 +418,21 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
                 <TabsContent value="greeks" className="mt-4"><div className="space-y-4"><Card className="p-5"><h3 className="font-semibold">Signed portfolio Greeks</h3><p className="mt-1 text-xs text-muted-foreground">Delta/Gamma per +1 spot unit · Vega/Rho per +1 percentage point · Theta per calendar day.</p><div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">{Object.entries(result.greeks).map(([key, value]) => <div key={key} className="rounded-md border bg-secondary/20 p-3"><p className="text-xs uppercase text-muted-foreground">{key}</p><p className={`mt-1 font-mono font-semibold ${value >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{formatSigned(value, 4)}</p></div>)}</div></Card><Card className="p-5 min-w-0"><h3 className="font-semibold">Per-leg valuation audit</h3><div className="mt-4 overflow-x-auto rounded-md border"><Table className="min-w-[900px]"><TableHeader><TableRow><TableHead className="sticky left-0 bg-background">Leg</TableHead><TableHead className="text-right">Entry premium</TableHead><TableHead className="text-right">BSM premium</TableHead>{['Delta', 'Gamma', 'Vega', 'Theta', 'Rho'].map((name) => <TableHead key={name} className="text-right">{name}</TableHead>)}</TableRow></TableHeader><TableBody>{result.legs.map((leg) => <TableRow key={leg.id}><TableCell className="sticky left-0 bg-background font-mono text-xs">{leg.side} {leg.quantity}× {leg.type} K={formatNumber(leg.strike, 2)}</TableCell><TableCell className="text-right font-mono">{formatNumber(leg.entryPremium, 4)}</TableCell><TableCell className="text-right font-mono">{formatNumber(leg.modelPremium, 4)}</TableCell>{(['delta', 'gamma', 'vega', 'theta', 'rho'] as const).map((key) => <TableCell key={key} className="text-right font-mono text-xs">{formatSigned(leg.greeks[key], 4)}</TableCell>)}</TableRow>)}</TableBody></Table></div></Card></div></TabsContent>
                 <TabsContent value="audit" className="mt-4"><div className="grid gap-4 lg:grid-cols-2"><Card className="p-5"><h3 className="font-semibold">Conventions & limits</h3><div className="mt-3 space-y-3 text-sm">{result.diagnostics.warnings.map((warning) => <Alert key={warning.code} className="border-amber-500/30 bg-amber-500/5"><AlertTriangle className="h-4 w-4 text-amber-500" /><AlertTitle>{warning.code.replaceAll('_', ' ')}</AlertTitle><AlertDescription>{warning.message}</AlertDescription></Alert>)}<div className="rounded-md border p-3 text-xs text-muted-foreground"><p>{result.conventions.premiumRule}</p><p className="mt-2">{result.conventions.marketDataStatus}</p><ul className="mt-2 list-disc space-y-1 pl-5">{result.conventions.limitations.map((limit) => <li key={limit}>{limit}</li>)}</ul></div></div></Card><Card className="p-5" data-payoff-history="true"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Successful session runs</h3><Button variant="ghost" size="sm" onClick={() => setHistory([])}><RotateCcw className="mr-2 h-4 w-4" /> Clear</Button></div>{history.length ? <div className="mt-3 space-y-2">{history.map((item) => <div key={`${item.run}-${item.analysisId}`} className="rounded-md border p-3 text-xs" data-payoff-history-run={item.run}><div className="flex items-center justify-between gap-2"><span className="font-mono">Run {item.run} · {item.legs} legs</span><span className="font-mono text-muted-foreground">{item.analysisId.slice(0, 10)}</span></div><p className="mt-1 text-muted-foreground">{item.premiumLabel} {formatMoney(item.premium, item.currency)} · max profit {item.maxProfit} · max loss {item.maxLoss}</p></div>)}</div> : <p className="mt-3 text-sm text-muted-foreground">No successful analysis in this browser session.</p>}</Card></div></TabsContent>
               </Tabs>
+              <Card className="p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap gap-2"><Badge className="bg-emerald-600"><CheckCircle2 className="mr-1 h-3 w-3" /> Validated</Badge><Badge variant="outline">Sₜ ≥ 0 exact tails</Badge><Badge variant="outline">{result.legs.length} legs</Badge></div>
+                    <h2 className="mt-3 text-xl font-semibold">Terminal P&L analyzed without chart-bound inference</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">S={formatNumber(result.input.spot)} · σ={(result.input.volatility * 100).toFixed(2)}% · T={(result.input.timeToMaturity * 365).toFixed(0)}d · r={(result.input.riskFreeRate * 100).toFixed(2)}% · q={(result.input.dividendYield * 100).toFixed(2)}% · multiplier={formatNumber(result.input.contractMultiplier, 0)}</p>
+                    <p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">SHA-256 {result.analysisId}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" onClick={() => downloadTextFile(`tpl-payoff-${result.analysisId.slice(0, 10)}.json`, buildPayoffJson(result), 'application/json')}><FileJson className="mr-2 h-4 w-4" /> JSON evidence</Button>
+                    <Button variant="outline" size="sm" onClick={() => downloadTextFile(`tpl-payoff-curve-${result.analysisId.slice(0, 10)}.csv`, buildPayoffCurveCsv(result), 'text/csv')}><Download className="mr-2 h-4 w-4" /> Curve CSV</Button>
+                    <Button variant="outline" size="sm" onClick={() => downloadTextFile(`tpl-payoff-scenarios-${result.analysisId.slice(0, 10)}.csv`, buildPayoffScenarioCsv(result), 'text/csv')}><Download className="mr-2 h-4 w-4" /> Scenarios CSV</Button>
+                  </div>
+                </div>
+              </Card>
             </div>}
           </div>
         </div>

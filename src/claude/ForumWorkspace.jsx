@@ -72,7 +72,7 @@ export default function ForumWorkspace({ composing, setComposing, reloadKey, onP
     catch { setNotice('Your vote could not be recorded. Please try again.'); }
     finally { setBusy(false); }
   }
-  return <div className="workspace-with-aside">
+  return <div className="workspace-with-aside research-forum">
     <section className="panel forum-workspace">
       {notice && <p role="status" className="form-notice">{notice}</p>}
       {composing && <form className="col forum-composer" onSubmit={post} style={{ gap: 16 }}>
@@ -98,6 +98,13 @@ export default function ForumWorkspace({ composing, setComposing, reloadKey, onP
         {displayed.map((item) => <article className="forum-topic" key={item.id}><h2><button onClick={() => { setComposing(false); setParams({ thread: String(item.id) }); }}>{item.title}</button></h2><p className="mute">@{item.author} · {item.comment_count} replies · {item.votes} votes</p><div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{(item.tags || []).map((tag) => <span className="badge" key={tag}>{tag}</span>)}</div></article>)}
       </>}
     </section>
-    <aside className="panel forum-guidance"><h2>Discuss the assumptions</h2><p className="text-2">Include your inputs, conventions and the result you are trying to understand.</p><p className="text-2">Do not share confidential data, investment solicitations or copyrighted documents. Use the support page to report abuse.</p></aside>
+    <aside className="forum-guidance">
+      {thread && Boolean(threads?.length) && <nav aria-label="Discussions" className="research-forum__threads">
+        <h2>Discussions</h2>
+        {threads.map(item => <button type="button" key={item.id} aria-current={String(item.id) === selectedId ? 'page' : undefined}
+          onClick={() => setParams({ thread: String(item.id) })}>{item.title}</button>)}
+      </nav>}
+      <h2>Discuss the assumptions</h2><p className="text-2">Include your inputs, conventions and the result you are trying to understand.</p><p className="text-2">Do not share confidential data, investment solicitations or copyrighted documents. Use the support page to report abuse.</p>
+    </aside>
   </div>;
 }

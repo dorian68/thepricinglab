@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { Helmet } from 'react-helmet-async';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ArrowRight, BookOpen } from 'lucide-react';
 import { useSafeNavigate } from '@/security/useSafeNavigate';
 import MethodologySection, { type MethodologyItem } from './MethodologySection';
 import RelatedResources, { type RelatedResource } from './RelatedResources';
+import { ToolWorkspaceContext } from './ToolWorkspaceContext';
+import './ToolWorkspace.css';
 
 interface ToolPageLayoutProps {
   /** SEO title — appears in <title> tag */
@@ -19,6 +22,7 @@ interface ToolPageLayoutProps {
   supportingText: string;
   /** Keep the first calculation within reach on small screens. */
   compactHeader?: boolean;
+  workspaceActions?: React.ReactNode;
   /** Trust signals shown below the supporting text */
   trustSignals?: string[];
   /** Primary CTA label */
@@ -49,6 +53,7 @@ const ToolPageLayout: React.FC<ToolPageLayoutProps> = ({
   valueProp,
   supportingText,
   compactHeader = false,
+  workspaceActions,
   trustSignals,
   methodology,
   relatedResources,
@@ -56,6 +61,7 @@ const ToolPageLayout: React.FC<ToolPageLayoutProps> = ({
   children,
 }) => {
   const navigate = useSafeNavigate();
+  const contract = useContext(ToolWorkspaceContext);
 
   return (
     <>
@@ -65,7 +71,30 @@ const ToolPageLayout: React.FC<ToolPageLayoutProps> = ({
         <link rel="canonical" href={`https://thepricinglibrary.com${window.location.pathname}`} />
       </Helmet>
 
-      {/* Hero */}
+      {contract ? <div className="tool-workspace">
+        <header className="tool-workspace__header" data-page-title={title} data-page-description={metaDescription}>
+          <nav className="tool-workspace__breadcrumb" aria-label="Tool breadcrumb">
+            <Link to="/tools">Tools</Link> <span aria-hidden="true">/</span> <span aria-current="page">{title}</span>
+          </nav>
+          <div className="tool-workspace__heading">
+            <div><h1>{headline}</h1><p>{valueProp}</p></div>
+            <div className="tool-workspace__actions">
+              <a href="#tool-methodology">Methodology</a>
+              {workspaceActions}
+            </div>
+          </div>
+          {trustSignals?.length ? <p className="tool-workspace__caption mt-3">{trustSignals.join(' · ')}</p> : null}
+        </header>
+        <div className="py-3">{children}</div>
+        <section id="tool-methodology" className="tool-workspace__methodology" aria-label="Methodology">
+          <details>
+            <summary>Model assumptions &amp; evidence</summary>
+            <p className="mb-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">{supportingText}</p>
+          </details>
+          {contract}
+          {methodology?.length ? <MethodologySection items={methodology} /> : null}
+        </section>
+      </div> : <>
       <header data-page-title={title} data-page-description={metaDescription} className={`${compactHeader ? 'py-5 md:py-8' : 'py-10 md:py-14'} px-6 border-b border-border`}>
         <div className="max-w-5xl mx-auto">
           <h1 className="text-2xl md:text-4xl font-bold terminal-text mb-3">{headline}</h1>
@@ -100,6 +129,7 @@ const ToolPageLayout: React.FC<ToolPageLayoutProps> = ({
           </div>
         </section>
       )}
+      </>}
 
       {/* Related Resources */}
       {relatedResources && relatedResources.length > 0 && (

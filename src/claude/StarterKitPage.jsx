@@ -132,9 +132,9 @@ export default function StarterKitPage({ salesGuard, returnStatus = null }) {
   }
 
   return (
-    <div className="container page" lang="fr" data-starter-kit-state={access.state}>
+    <div className="container page research-starter-kit" lang="fr" data-starter-kit-state={access.state}>
       <div className="crumb"><RouterLink to="/pricing">/ pricing</RouterLink><i>›</i><span>/ starter kit</span></div>
-      <section className="panel" style={{ padding: '34px 34px 30px', marginBottom: 18, background: 'linear-gradient(115deg, rgba(255,46,69,.10), rgba(13,17,24,.96) 58%)' }}>
+      <section className="research-starter-kit__header">
         <div className="row between" style={{ gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <div style={{ maxWidth: 720 }}>
             <div className="label" style={{ color: 'var(--red)', marginBottom: 12 }}>MARKET FINANCE STARTER KIT</div>
@@ -152,8 +152,8 @@ export default function StarterKitPage({ salesGuard, returnStatus = null }) {
       {statusNotice ? <div style={{ marginBottom: 14 }}><Notice type={statusNotice.type}>{statusNotice.text}</Notice></div> : null}
       {notice ? <div style={{ marginBottom: 14 }}><Notice type={notice.type}>{notice.text}</Notice></div> : null}
 
-      <div className="grid-2" style={{ alignItems: 'stretch', marginBottom: 22 }}>
-        <section className="panel" style={{ padding: 24 }}>
+      <div className="research-starter-kit__access">
+        <section className="research-starter-kit__current">
           <div className="label">VOTRE ACCÈS</div>
           {access.state === 'checking' ? <p className="mono mute" data-access-loading="true">Vérification du droit produit…</p> : null}
           {access.state === 'owned' ? (
@@ -178,7 +178,7 @@ export default function StarterKitPage({ salesGuard, returnStatus = null }) {
           )}
         </section>
 
-        <section className="panel" style={{ padding: 24 }}>
+        <section className="research-starter-kit__trust">
           <div className="label">CONTRÔLES DE CONFIANCE</div>
           <div className="col" style={{ gap: 10, marginTop: 14 }}>
             {[
@@ -195,7 +195,7 @@ export default function StarterKitPage({ salesGuard, returnStatus = null }) {
 
       <section>
         <div className="row between" style={{ alignItems: 'baseline', marginBottom: 12 }}><div><div className="label">CONTENU PRÉVU</div><h2 className="mono" style={{ margin: '8px 0 0' }}>Sept livrables pour votre projet.</h2></div><span className="mono mute">{releaseLabel}</span></div>
-        <div className="grid-2" style={{ marginBottom: 24 }}>
+        <div className="research-starter-kit__deliverables">
           {DELIVERABLES.map(([number, title, detail]) => {
             const complete = releaseReady;
             return <article className="panel" style={{ padding: 20, borderColor: complete ? 'var(--line)' : 'rgba(255,46,69,.45)' }} key={number} data-deliverable={number}><div className="row between"><span className="mono" style={{ color: 'var(--red)', fontSize: 11 }}>{number} / 07</span><span className="mono" style={{ color: complete ? 'var(--green)' : 'var(--red)', fontSize: 10 }}>{complete ? 'VÉRIFIÉ' : 'À VÉRIFIER'}</span></div><h3 className="mono" style={{ fontSize: 14, margin: '12px 0 6px' }}>{title}</h3><p className="mute" style={{ fontSize: 12.5, margin: 0 }}>{detail}</p></article>;

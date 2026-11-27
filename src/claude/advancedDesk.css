@@ -1,0 +1,101 @@
+/* Advanced workspaces share the existing product tokens and business state. */
+.advanced-desk{padding-top:32px}
+.advanced-desk>.page-head{align-items:start;margin-bottom:24px;padding-bottom:24px;border-bottom:1px solid var(--line)}
+.advanced-desk>.page-head .page-title{font-size:clamp(28px,3vw,38px);line-height:1.2;letter-spacing:-.035em}
+.advanced-desk>.page-head .page-sub{font-size:13px;line-height:1.8;max-width:86ch;margin-top:12px}
+.advanced-desk .btn{min-height:44px}
+.advanced-desk>*{min-width:0}
+.lab-navigation{margin-bottom:24px;overflow-x:auto;flex-wrap:nowrap}
+.lab-navigation .tab-btn{min-height:46px;display:inline-flex;align-items:center;white-space:nowrap}
+.lab-workspace-heading{display:flex;align-items:end;justify-content:space-between;gap:32px;margin:0 0 24px}
+.lab-workspace-heading h2{font-size:23px;line-height:1.4;margin:10px 0 0;letter-spacing:-.025em}
+.lab-workspace-heading>p{max-width:44ch;font-size:12px;line-height:1.8;margin:0}
+.lab-exercise-grid{gap:20px}
+.lab-exercise-grid>a{display:flex!important;flex-direction:column;min-width:0;padding:22px!important}
+.lab-exercise-grid>a>.btn{margin-top:auto!important;padding-top:12px}
+.lab-exercise-grid>a>.mute:last-of-type{margin-bottom:18px}
+.lab-backtest-grid{grid-template-columns:340px minmax(0,1fr)!important;gap:24px!important;align-items:start}
+.lab-backtest-inputs,.lab-backtest-results{min-width:0}
+.lab-backtest-config>.row{gap:12px;flex-wrap:wrap}
+.lab-backtest-config .field{margin-bottom:16px!important}
+.lab-backtest-config input,.lab-backtest-config select{min-height:44px;width:100%;min-width:0}
+.lab-oos-settings{border-top:1px solid var(--line);padding-top:18px;margin-top:20px}
+.lab-oos-settings>p{font-size:11px;line-height:1.8;margin:0 0 16px}
+.lab-metric-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 24px;margin:0}
+.lab-metric-strip>div{min-width:0}
+.lab-metric-strip dt{font:10px/1.5 var(--font-mono,monospace);letter-spacing:.04em;color:var(--mute)}
+.lab-metric-strip dd{font:20px/1.4 var(--font-mono,monospace);margin:7px 0 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lab-backtest-metrics>p{line-height:1.8}
+.lab-backtest-results>.panel>.row{gap:16px;flex-wrap:wrap}
+.lab-scenario-comparison{min-width:0;overflow-x:auto}
+.lab-scenario-comparison>.row{gap:14px;flex-wrap:wrap;padding:18px 20px!important}
+.lab-scenario-comparison>.mute{padding:16px 20px!important;line-height:1.9}
+.lab-scenario-comparison table{min-width:760px}
+.lab-financial-table{width:100%;max-width:100%;overflow-x:auto}
+.lab-financial-table:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.lab-scenario-comparison table th,.lab-scenario-comparison table td{padding:11px 14px}
+.lab-scenario-details{border-top:1px solid var(--line);margin-top:10px}
+.lab-scenario-details>summary{cursor:pointer;min-height:48px;padding:16px 0;font-size:13px;line-height:1.7}
+.lab-scenario-details>summary>.mute{margin-left:16px;font:10px/1.6 var(--font-mono,monospace)}
+.lab-scenario-cards{gap:18px;margin-top:10px}
+.lab-scenario-cards .grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lab-scenario-cards .panel-2{background:none;padding:8px 0!important;border-radius:0}
+.lab-strategy-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.lab-strategy{padding:24px!important;min-width:0}
+.lab-strategy>.row>div{font-size:17px!important}
+.lab-strategy [data-strategy-payoff] svg{height:clamp(160px,17vw,230px)}
+.lab-strategy [data-strategy-payoff] figcaption{max-width:60ch;line-height:1.8!important}
+.lab-strategy>.grid-2{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:12px;border-top:1px solid var(--line)}
+.lab-strategy>.grid-2>.panel-2{background:none;padding:6px 0!important;border-radius:0}
+.lab-strategy>.btn{min-height:44px;margin-top:18px!important}
+.lab-simulation .service-state{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr) minmax(0,1fr);gap:16px 24px;align-items:start;padding:22px 24px}
+.lab-simulation .service-state>.badge{grid-column:1;justify-self:start}
+.lab-simulation .service-state>h2{grid-column:1;font-size:21px;line-height:1.45;margin:0!important}
+.lab-simulation .service-state>p{font-size:12px;line-height:1.9;margin:0}
+.lab-simulation .service-state>p:first-of-type{grid-column:2;grid-row:1/span 2}
+.lab-simulation .service-state>p:last-of-type{grid-column:3;grid-row:1/span 2}
+.lab-simulation table{min-width:840px}
+.lab-simulation [data-simulation-comparison]>.btn{align-self:flex-start}
+.api-doc-layout{grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start}
+.api-endpoints{min-width:0;overflow:hidden}
+.api-mobile-endpoint{display:none}
+.api-endpoint-list button{min-height:80px;line-height:1.6}
+.api-endpoint-list button:focus-visible,.api-mobile-endpoint select:focus-visible,.lab-scenario-details>summary:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.api-doc-content{gap:20px!important;min-width:0}
+.api-request-contract{min-width:0;padding:24px!important}
+.api-request-contract>.row{gap:12px;flex-wrap:wrap;align-items:center}
+.api-request-contract h2{overflow-wrap:anywhere;line-height:1.45}
+.api-request-contract>p{line-height:1.8;max-width:88ch}
+.api-contract-table{max-width:100%;overflow-x:auto;border-top:1px solid var(--line)}
+.api-contract-table table{min-width:540px}
+.api-contract-table:focus-visible,.api-example pre:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.api-examples{gap:20px}
+.api-example{min-width:0;padding:20px!important}
+.api-example>.label{margin-bottom:14px!important}
+.api-example pre{max-width:100%;min-height:180px;overflow:auto;font-size:11px;line-height:1.85;margin:0;white-space:pre}
+.advanced-agent-shell .agent-room-shell>div:has(>.agent-room-layout){max-width:1680px;width:100%;margin:0 auto;padding:28px 32px!important}
+.advanced-agent-shell .agent-room-layout{grid-template-columns:minmax(0,1fr) 300px;gap:24px}
+.advanced-agent-shell .agent-room-layout>div{min-width:0;gap:20px!important}
+.advanced-agent-shell .agent-room-layout>div:first-child>div:has(form){padding:22px!important}
+.advanced-agent-shell .agent-room-shell textarea{min-height:82px;font-size:13px!important;line-height:1.8!important}
+.advanced-agent-shell .agent-room-interpretation{gap:18px}
+.advanced-agent-shell .agent-room-interpretation>div{padding:6px 12px!important;background:none!important;border:0!important;border-left:1px solid var(--line)!important;border-radius:0!important;min-width:0;overflow-wrap:anywhere}
+.advanced-agent-shell .agent-room-layout div[style*="grid-template-columns"]:has(>button){grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px!important}
+.advanced-agent-shell .agent-room-layout div[style*="grid-template-columns"]:has(>button)>button{min-width:0;padding:16px!important;gap:10px!important}
+.advanced-agent-shell .agent-room-layout div[style*="grid-template-columns"]:has(>button)>button svg{height:100px}
+.advanced-agent-shell .agent-room-results{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+.advanced-agent-shell .agent-room-results svg{height:195px}
+.advanced-agent-shell .desk-calculated-contract{padding:26px;border:1px solid var(--line);border-top:2px solid var(--red);background:var(--panel);border-radius:8px}
+.advanced-agent-shell .desk-calculated-contract>.row{align-items:start;gap:20px!important}
+.advanced-agent-shell .desk-calculated-contract>.row h2{font-size:26px!important;line-height:1.4}
+.advanced-agent-shell .desk-calculated-contract .desk-contract-grid{gap:28px}
+.advanced-agent-shell .desk-calculated-contract pre{max-width:100%;overflow:auto}
+.advanced-agent-shell .desk-calculated-contract summary{cursor:pointer;min-height:44px;padding:10px 0;font-size:12px}
+.advanced-agent-shell .desk-calculated-contract p{line-height:1.8}
+.advanced-agent-shell .desk-calculated-contract .desk-paper-action{margin-top:24px;padding-top:22px;border-top:1px solid var(--line)}
+@media(min-width:1200px) and (min-height:900px){.lab-backtest-config,.api-endpoints{position:sticky;top:112px}.advanced-agent-shell .agent-room-layout>div:last-child{position:sticky;top:24px}}
+@media(max-width:1200px){.lab-workspace-heading{align-items:start;flex-direction:column;gap:12px}.lab-workspace-heading>p{max-width:76ch}.lab-backtest-grid{grid-template-columns:320px minmax(0,1fr)!important}.lab-metric-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.lab-simulation .service-state{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.lab-simulation .service-state>p:last-of-type{grid-column:1/-1;grid-row:3}.advanced-agent-shell .agent-room-interpretation{grid-template-columns:repeat(2,minmax(0,1fr))}.advanced-agent-shell .agent-room-layout{grid-template-columns:minmax(0,1fr) 280px}}
+@media(max-width:1050px){.lab-backtest-grid{grid-template-columns:minmax(0,1fr)!important}.lab-backtest-inputs{max-width:none}.lab-backtest-config{position:static}.api-doc-layout{grid-template-columns:220px minmax(0,1fr);gap:20px}.api-examples{grid-template-columns:1fr}.api-example pre{min-height:0}.advanced-agent-shell .agent-room-layout{grid-template-columns:minmax(0,1fr)}.advanced-agent-shell .agent-room-layout>div:last-child{position:static}}
+@media(max-width:760px){.advanced-desk{padding-top:26px}.advanced-desk>.page-head{margin-bottom:20px;padding-bottom:20px;gap:18px}.advanced-desk>.page-head .page-title{font-size:29px}.advanced-desk>.page-head .page-sub{font-size:12px;line-height:1.8}.lab-navigation{margin-bottom:20px}.lab-workspace-heading{gap:10px;margin-bottom:20px}.lab-workspace-heading h2{font-size:20px;line-height:1.5;margin-top:8px}.lab-workspace-heading>p{font-size:11px;line-height:1.8}.lab-exercise-grid{gap:16px}.lab-exercise-grid>a{padding:20px!important}.lab-backtest-grid{gap:18px!important}.lab-backtest-config{padding:20px!important}.lab-backtest-metrics{padding:20px!important}.lab-metric-strip{gap:18px}.lab-metric-strip dd{font-size:18px}.lab-scenario-comparison>.row{padding:16px!important}.lab-scenario-comparison>.mute{padding:14px 16px!important}.lab-scenario-comparison>.row>.badge{white-space:normal;line-height:1.7}.lab-scenario-details>summary{font-size:12px}.lab-scenario-details>summary>.mute{display:block;margin:5px 0 0}.lab-scenario-cards{grid-template-columns:1fr}.lab-strategy-grid{grid-template-columns:1fr;gap:20px}.lab-strategy{padding:20px!important}.lab-strategy [data-strategy-payoff] svg{height:170px}.lab-simulation .service-state{display:block;padding:20px}.lab-simulation .service-state>h2{font-size:20px;margin:14px 0!important}.lab-simulation .service-state>p{font-size:11px;line-height:1.9;margin-top:12px}.lab-simulation [data-simulation-comparison]>.panel>.row{gap:14px;flex-wrap:wrap}.api-doc-layout{grid-template-columns:minmax(0,1fr);gap:20px}.api-endpoints{background:none;overflow:visible}.api-endpoint-list{display:none}.api-mobile-endpoint{display:flex;flex-direction:column;gap:9px;font:11px/1.6 var(--font-mono,monospace);color:var(--mute)}.api-mobile-endpoint select{width:100%;min-width:0;min-height:46px;font:12px/1.5 var(--font-mono,monospace);color:var(--text);padding:10px 12px;border:1px solid var(--line);border-radius:5px;background:var(--panel)}.api-request-contract{padding:20px!important}.api-request-contract h2{font-size:18px!important}.api-examples{grid-template-columns:1fr;gap:18px}.api-example{padding:18px!important}.api-example pre{font-size:10px;line-height:1.8}.advanced-agent-shell .agent-room-shell>div:has(>.agent-room-layout){padding:24px 20px!important}.advanced-agent-shell .agent-room-layout{gap:20px}.advanced-agent-shell .agent-room-layout>div:first-child>div:has(form){padding:18px!important}.advanced-agent-shell .agent-room-layout div[style*="grid-template-columns"]:has(>button){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}.advanced-agent-shell .agent-room-layout div[style*="grid-template-columns"]:has(>button)>button{padding:12px!important}.advanced-agent-shell .agent-room-results{grid-template-columns:1fr}.advanced-agent-shell .agent-room-results svg{height:180px}.advanced-agent-shell .desk-calculated-contract{padding:20px}.advanced-agent-shell .desk-calculated-contract>.row h2{font-size:23px!important}.advanced-agent-shell .desk-calculated-contract .desk-contract-grid{grid-template-columns:1fr;gap:20px}.advanced-agent-shell .desk-calculated-contract .btn{min-height:44px}}
+@media(max-width:480px){.advanced-agent-shell .agent-room-layout div[style*="grid-template-columns"]:has(>button){grid-template-columns:1fr!important}.advanced-agent-shell .agent-room-layout div[style*="grid-template-columns"]:has(>button)>button svg{height:120px}}
+@media(max-width:760px){.advanced-agent-shell .agent-room-shell textarea{font-size:16px!important}}

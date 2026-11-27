@@ -17,6 +17,7 @@ export interface AuthContextType {
   refreshEntitlement: () => Promise<void | boolean>
   signUp: (email: string, password: string, prenom: string, nom: string) => Promise<{ confirmationRequired: boolean }>
   signIn: (email: string, password: string) => Promise<void>
+  signInWithGoogle: (callbackUrl: string) => Promise<void>
   requestPasswordReset: (email: string) => Promise<void>
   updatePassword: (password: string) => Promise<void>
   signOut: () => Promise<void>
@@ -214,6 +215,22 @@ const SupabaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }
 
+  const signInWithGoogle = async (callbackUrl: string) => {
+    const redirect = new URL(callbackUrl, window.location.origin)
+    if (redirect.origin !== window.location.origin || redirect.pathname !== '/auth/callback' || redirect.hash) {
+      throw new Error('The sign-in return address is invalid.')
+    }
+    const supabase = await loadSupabase()
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: redirect.href,
+        queryParams: { prompt: 'select_account' },
+      },
+    })
+    if (error) throw error
+  }
+
   const signOut = async () => {
     try {
       const supabase = await loadSupabase()
@@ -256,6 +273,7 @@ const SupabaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     refreshEntitlement,
     signUp,
     signIn,
+    signInWithGoogle,
     requestPasswordReset,
     updatePassword,
     signOut,

@@ -20,34 +20,45 @@ try {
   await page.goto(`${base}/survival`);
   await page.getByRole('link', {name:'Start Core practice'}).waitFor();
   check('Survival publishes exactly the real Core 20-question / 30-second wave', /20/.test(await page.locator('.grid-3').first().innerText()) && await page.getByRole('link',{name:'Start Core practice'}).count()===1 && !await page.getByText('Intermediate',{exact:true}).count());
-  await page.getByRole('link',{name:'Start Core practice'}).click();
+  const runId = await page.evaluate(async () => {
+    const identityResponse = await fetch('/__dev/session');
+    if (!identityResponse.ok) throw new Error('This journey requires the local preview account');
+    const { session } = await identityResponse.json();
+    const response = await fetch('/__dev/api/learning/survival/runs', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_request_id: crypto.randomUUID(), wave: 'core' }),
+    });
+    if (!response.ok) throw new Error(`Test run setup failed with HTTP ${response.status}`);
+    return (await response.json()).id;
+  });
+  await page.goto(`${base}/survival/core?run=${encodeURIComponent(runId)}`);
   const first = await questionHeading().innerText();
   await page.getByRole('button',{name:'D 0.58',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Correct. d1'}).waitFor();
   check('Correct feedback remains attached to Question 1 until Next', await questionHeading().innerText()===first && /QUESTION 1 \/ 20/.test(await page.locator('.survival-question-panel').innerText()));
   await page.getByRole('button',{name:'Next',exact:true}).click();
+  await page.getByText('QUESTION 2 / 20', { exact: false }).waitFor();
   const second = await questionHeading().innerText();
   check('Next advances exactly one question', second!==first && /QUESTION 2 \/ 20/.test(await page.locator('.survival-question-panel').innerText()));
   await page.getByRole('button',{name:'A 6.12',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Correct answer: B.'}).waitFor();
   check('Wrong feedback remains attached to the actual answered price question', await questionHeading().innerText()===second);
-  await page.clock.install();
   await page.getByRole('button',{name:'Next',exact:true}).click();
-  for (let second=0;second<31;second+=1) await page.clock.runFor(1000);
-  await page.getByRole('status').filter({hasText:'Time is up.'}).waitFor();
+  await page.getByText('QUESTION 3 / 20', { exact: false }).waitFor();
+  await page.getByRole('status').filter({hasText:'Time is up.'}).waitFor({ timeout: 40_000 });
   check('Timeout removes a life and leaves the question explanation available', /QUESTION 3 \/ 20/.test(await page.locator('.survival-question-panel').innerText()));
   await page.getByRole('button',{name:'Next',exact:true}).click();
+  await page.getByText('QUESTION 4 / 20', { exact: false }).waitFor();
   await page.locator('.survival-question-panel button.panel-2').first().click();
   await page.getByRole('button',{name:'Finish run',exact:true}).click();
   await page.getByRole('heading',{name:'Practice run ended',exact:true}).waitFor();
   check('Three-life run ends with truthful answered count and best streak', /4 of 20/.test(await page.locator('main').innerText()) && /x1/.test(await page.locator('main').innerText()));
-  await page.clock.resume();
   await page.goto(`${base}/survival/advanced`);
   await page.getByRole('heading',{name:'This wave is not available'}).waitFor();
   check('Direct unavailable-level URL cannot silently open the same question bank', await page.locator('.survival-question-panel').count()===0);
   await page.goto(`${base}/lab/strategies`);
-  const condor = page.locator('.grid-3 > .panel').filter({hasText:'Iron Condor'});
-  await condor.getByRole('link',{name:'Open payoff builder'}).click();
+  await page.locator('a[href="/tools/payoff?preset=Iron%20Condor"]').click();
   await page.locator('[data-payoff-leg-table="true"] tbody tr').first().waitFor();
   check('Iron Condor card opens the actual four-leg strategy', new URL(page.url()).searchParams.get('preset')==='Iron Condor' && await page.locator('[data-payoff-leg-table="true"] tbody tr').count()===4);
   await page.setViewportSize({width:390,height:844});

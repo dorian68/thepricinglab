@@ -37,6 +37,10 @@ try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
+  await page.route('https://**.supabase.co/**', route =>
+    route.fulfill({ json: null, headers: { 'access-control-allow-origin': baseUrl } }));
+  await page.route('**/products/market-finance-starter-kit/availability', route =>
+    route.fulfill({ status: 503, json: {}, headers: { 'access-control-allow-origin': baseUrl } }));
   const pageErrors = [];
   const loadedScripts = [];
   let courseScriptStatus = null;
@@ -48,11 +52,11 @@ try {
     if (url.includes('/course-scripts/vanilla-options-quote.md')) courseScriptStatus = response.status();
   });
 
-  await page.goto(`${baseUrl}/starter-kit`, { waitUntil: 'networkidle' });
+  await page.goto(`${baseUrl}/starter-kit`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: 'Du modèle au livrable défendable.', exact: true }).waitFor();
   check(!loadedScripts.some((url) => /markdown-[^/]+\.js$/.test(url)), 'Markdown and KaTeX renderer are absent from the non-course Starter Kit load');
 
-  await page.goto(`${baseUrl}/tools`, { waitUntil: 'networkidle' });
+  await page.goto(`${baseUrl}/tools`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: 'Quantitative Tools', exact: true }).waitFor();
   check(await page.locator('.course-card').count() === 9, 'tools index renders every declared catalogue card');
   check(await page.locator('.course-card .badge', { hasText: 'Starter' }).count() === 5, 'tools index renders all five Starter badges without a tier crash');
@@ -60,8 +64,9 @@ try {
   check(await realizedCard.getByText('validated engine v1', { exact: true }).count() === 1, 'tools index exposes the validated realized-volatility engine');
   check(await page.getByText('v1.2 · stable', { exact: true }).count() === 0, 'tools index makes no global unproved stable claim');
 
-  await page.goto(`${baseUrl}/courses/black-scholes`, { waitUntil: 'networkidle' });
+  await page.goto(`${baseUrl}/courses/black-scholes`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: 'Black-Scholes Model', exact: true, level: 1 }).waitFor();
+  await page.getByText('Read the option ticket', { exact: true }).first().waitFor();
   check(courseScriptStatus === 200, 'bounded Black-Scholes markdown preview loads from the production bundle');
   check(await page.getByText('Read the option ticket', { exact: true }).count() >= 1, 'anonymous course renders the bounded two-module preview');
   check(await page.getByRole('heading', { name: 'Starter plan required', exact: true }).count() === 1, 'preview states the full-course entitlement');
@@ -95,7 +100,7 @@ try {
   check(await page.locator('.course-script-shell').count() === 0, 'anonymous Script tab renders no full course shell');
   check(loadedScripts.some((url) => /markdown-[^/]+\.js$/.test(url)), 'Markdown renderer loads only for the bounded course preview');
 
-  await page.goto(`${baseUrl}/starter-kit`, { waitUntil: 'networkidle' });
+  await page.goto(`${baseUrl}/starter-kit`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: 'Du modèle au livrable défendable.', exact: true }).waitFor();
   check(await page.locator('[data-deliverable]').count() === 7, 'Starter Kit workspace renders exactly seven deliverables');
   check(await page.locator('[data-release-ready="false"]').count() === 1, 'Starter Kit workspace fails closed when backend availability is unavailable');
@@ -104,10 +109,12 @@ try {
   check(await page.getByText('6.120654', { exact: true }).count() === 1, 'Starter Kit workspace renders the reproducible golden price');
   check(loadedScripts.some((url) => /StarterKitPage-[^/]+\.js$/.test(url)), 'Starter Kit workspace loads as a separate production chunk');
 
-  await page.goto(`${baseUrl}/starter-kit/cancel`, { waitUntil: 'networkidle' });
+  await page.goto(`${baseUrl}/starter-kit/cancel`, { waitUntil: 'domcontentloaded' });
+  await page.getByText("Le paiement a été annulé. Aucun droit produit n'a été créé.", { exact: true }).waitFor();
   check(await page.getByText("Le paiement a été annulé. Aucun droit produit n'a été créé.", { exact: true }).count() === 1, 'Starter Kit cancel return grants no product right');
 
-  await page.goto(`${baseUrl}/starter-kit/success`, { waitUntil: 'networkidle' });
+  await page.goto(`${baseUrl}/starter-kit/success`, { waitUntil: 'domcontentloaded' });
+  await page.getByText('Reconnectez-vous avec le compte utilisé au paiement pour synchroniser le droit créé par le webhook signé.', { exact: true }).waitFor();
   check(await page.getByText('Reconnectez-vous avec le compte utilisé au paiement pour synchroniser le droit créé par le webhook signé.', { exact: true }).count() === 1, 'signed-out Starter Kit success return requires account synchronisation');
   check(pageErrors.length === 0, `journey has no uncaught page errors${pageErrors.length ? `: ${pageErrors.join('; ')}` : ''}`);
 

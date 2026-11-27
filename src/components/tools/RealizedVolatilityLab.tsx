@@ -357,7 +357,7 @@ const RealizedVolatilityLab: React.FC = () => {
       ]}
     >
       <div data-realized-volatility-lab="true" className="space-y-6 min-w-0">
-        <div className="grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <div className="tool-workspace__columns">
           <Card className="p-5 h-fit space-y-5 min-w-0">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -463,7 +463,7 @@ const RealizedVolatilityLab: React.FC = () => {
             )}
 
             {result && (
-              <div data-realized-vol-results="true" className="space-y-5 min-w-0">
+              <div data-realized-vol-results="true" className="tool-workspace__report space-y-5 min-w-0">
                 <Card className="p-5">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div>

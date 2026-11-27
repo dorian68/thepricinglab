@@ -304,6 +304,7 @@ const YieldCurveBuilder: React.FC = () => {
       metaDescription="Bootstrap a deterministic mono-curve from deposits, FRAs, explicitly adjusted STIR futures and sparse par swaps, with exact repricing and audit diagnostics."
       headline="Yield Curve Builder"
       valueProp="Build every discount factor — and prove every market instrument reprices."
+      workspaceActions={<a href="#curve-market-instruments">Market instruments</a>}
       supportingText="Use explicit teaching quotes or upload your own CSV. Sparse swap coupons are constructed with declared log-DF interpolation; futures require a visible convexity assumption. This is a transparent mono-curve lab, not a hidden production multi-curve approximation."
       trustSignals={[
         `Deterministic engine v${YIELD_CURVE_VERSION}`,
@@ -353,7 +354,7 @@ const YieldCurveBuilder: React.FC = () => {
       }}
     >
       <div className="space-y-6" data-yield-curve-builder="true">
-        <Card className="p-4 md:p-5">
+        <Card id="curve-market-instruments" className="scroll-mt-24 p-4 md:p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -541,7 +542,7 @@ const YieldCurveBuilder: React.FC = () => {
         )}
 
         {result && (
-          <Card className="overflow-hidden pb-5" data-yield-curve-results="true">
+          <Card className="tool-workspace__report overflow-hidden pb-5" data-yield-curve-results="true">
             <div className="flex flex-col gap-3 border-b border-border p-4 md:flex-row md:items-center md:justify-between">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -556,7 +557,7 @@ const YieldCurveBuilder: React.FC = () => {
               </Button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
+            <div className="tool-workspace__metric-strip mx-4 mb-4">
               <div className="rounded-md border border-border bg-background/40 p-3">
                 <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Final DF · {result.anchors.at(-1)?.time}Y</p>
                 <p className="mt-1 text-xl font-bold terminal-text">{formatNumber(result.anchors.at(-1)?.discountFactor ?? Number.NaN, 6)}</p>

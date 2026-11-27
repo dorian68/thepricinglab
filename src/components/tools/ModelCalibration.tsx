@@ -296,9 +296,9 @@ const ModelCalibration: React.FC = () => {
         secondaryPath: '/tools/black-scholes',
       }}
     >
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+      <div className="tool-workspace__columns">
         <Card className="p-5 bg-card border-border">
-          <h3 className="text-base font-semibold mb-4 text-primary terminal-text">Calibration controls</h3>
+          <h2 className="text-base font-semibold mb-4 text-primary">Data, model &amp; objective</h2>
           <div className="space-y-5">
             <div>
               <Label className="block text-sm font-medium mb-2">Surface data</Label>
@@ -373,7 +373,7 @@ const ModelCalibration: React.FC = () => {
           </div>
         </Card>
 
-        <Card className="p-5 bg-card border-border md:col-span-2">
+        <Card className="p-5 bg-card border-border">
           <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
             <div>
               <h3 className="text-base font-semibold text-primary terminal-text">Implied-volatility surface</h3>
@@ -418,7 +418,7 @@ const ModelCalibration: React.FC = () => {
         </Card>
 
         {calibrationError && (
-          <Alert variant="destructive" className="md:col-span-3">
+          <Alert variant="destructive" className="col-span-full">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>Calibration input rejected</AlertTitle>
             <AlertDescription>{calibrationError}</AlertDescription>
@@ -426,7 +426,7 @@ const ModelCalibration: React.FC = () => {
         )}
 
         {calibrationResults && (
-          <Card className="p-5 pb-24 bg-card border-border md:col-span-3 md:pb-5" data-calibration-results="true">
+          <Card className="tool-workspace__report p-5 pb-24 bg-card border-border col-span-full md:pb-5" data-calibration-results="true">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-primary terminal-text">Calibration result</h3>

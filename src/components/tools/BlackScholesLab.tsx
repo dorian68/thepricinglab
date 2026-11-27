@@ -5,7 +5,6 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -185,6 +184,10 @@ const BlackScholesLab: React.FC = () => {
   };
 
   const resultCurrency = result?.input.currency ?? currency;
+  const customMarket = currency !== 'USD' || riskFreeRatePercent !== 5 || dividendYieldPercent !== 0;
+  const positioned = position !== 'long' || quantity !== 1 || multiplier !== 100;
+  const customShocks = spotShockPercent !== 10 || volShockPointsPercent !== 5 || daysShock !== 30;
+  const sessionHistory = useRef<HTMLDetailsElement>(null);
   const sensitivityRows = result?.sensitivities?.[sensitivityAxis] ?? [];
   const sensitivityLabel = sensitivityAxis === 'spot' ? 'Spot' : sensitivityAxis === 'volatility' ? 'Volatility' : 'Maturity';
   const xFormatter = (value: number) => sensitivityAxis === 'volatility' ? formatPercent(value, 1) : sensitivityAxis === 'maturity' ? `${formatNumber(value, 2)}y` : formatNumber(value, 1);
@@ -195,85 +198,172 @@ const BlackScholesLab: React.FC = () => {
       metaDescription="Price European calls and puts, invert strict implied volatility, inspect signed Greeks and scenarios, and export SHA-bound evidence."
       headline="Black-Scholes Pricing & IV Lab"
       valueProp="Price a European option and explain its risks."
-      compactHeader
+      workspaceActions={<a href="#bs-session-history" onClick={() => {
+        if (sessionHistory.current) sessionHistory.current.open = true;
+      }}>History</a>}
       supportingText="Run the canonical European Black-Scholes-Merton engine with continuous rates and dividend yield. Every successful analysis is computed locally in a worker, bound to its normalized inputs by SHA-256, and exportable as JSON plus scenario and sensitivity CSV evidence."
       trustSignals={[`Canonical engine ${BLACK_SCHOLES_ENGINE_VERSION}`, 'Strict IV bounds', 'T=0 and σ=0 limits', 'ACT/365F', 'Anonymous & free', 'JSON + 2 CSV exports']}
     >
       <div data-black-scholes-lab="true" className="space-y-6">
-        <Card className="p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Quote objective</p><p className="mt-1 text-sm text-muted-foreground">{quoteMode === 'volatility' ? 'Price from declared volatility' : 'Implied volatility from observed option price'}</p></div>
-            <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">Free</Badge><div className="flex rounded-md border p-1"><Button size="sm" variant={quoteMode === 'volatility' ? 'secondary' : 'ghost'} onClick={() => invalidate(() => setQuoteMode('volatility'))}>Price</Button><Button size="sm" variant={quoteMode === 'market_price' ? 'secondary' : 'ghost'} onClick={() => invalidate(() => setQuoteMode('market_price'))}>Implied vol</Button></div></div>
-          </div>
-        </Card>
-
-        <div className="grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
-          <div className="space-y-5 self-start">
-            <Card className="space-y-4 p-5">
-              <div className="flex items-center justify-between"><h2 className="font-semibold">Market & contract</h2><Badge variant="outline">European</Badge></div>
+        <div className="bs-desk__grid">
+          <section className="bs-desk__parameters" aria-label="Market and contract parameters">
+            <div className="space-y-3">
+              <div className="flex items-baseline justify-between gap-3"><h2 className="font-semibold">Market &amp; contract</h2><span className="tool-workspace__caption">European</span></div>
+              <div className="bs-desk__mode" role="group" aria-label="Quote objective">
+                <div className="bs-desk__mode-buttons">
+                  <Button size="sm" variant={quoteMode === 'volatility' ? 'secondary' : 'ghost'} aria-pressed={quoteMode === 'volatility'} onClick={() => invalidate(() => setQuoteMode('volatility'))}>Price</Button>
+                  <Button size="sm" variant={quoteMode === 'market_price' ? 'secondary' : 'ghost'} aria-pressed={quoteMode === 'market_price'} onClick={() => invalidate(() => setQuoteMode('market_price'))}>Implied vol</Button>
+                </div>
+                <Badge variant="outline">Free</Badge>
+                <p className="bs-desk__mode-description">{quoteMode === 'volatility' ? 'Price from declared volatility' : 'Implied volatility from observed option price'}</p>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1.5 text-xs text-muted-foreground">Option<select aria-label="BS option type" className={selectClassName} value={optionType} onChange={(event) => invalidate(() => setOptionType(event.target.value as OptionType))}><option value="call">Call</option><option value="put">Put</option></select></label>
-                <label className="space-y-1.5 text-xs text-muted-foreground">Currency<Input aria-label="BS currency" maxLength={3} value={currency} onChange={(event) => invalidate(() => setCurrency(event.target.value.toUpperCase()))} /></label>
+                <div className="self-end pb-2 text-right text-xs text-muted-foreground">{currency} · ACT/365F</div>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Spot<Input aria-label="BS spot" type="number" min="0.00000001" value={spot} onChange={(event) => invalidate(() => setSpot(Number(event.target.value)))} /></label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Strike<Input aria-label="BS strike" type="number" min="0.00000001" value={strike} onChange={(event) => invalidate(() => setStrike(Number(event.target.value)))} /></label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Maturity (days)<Input aria-label="BS maturity days" type="number" min="0" max="10950" value={maturityDays} onChange={(event) => invalidate(() => setMaturityDays(Number(event.target.value)))} /></label>
+                {quoteMode === 'volatility' ? <label className="space-y-1.5 text-xs text-muted-foreground">Volatility σ (%)<Input aria-label="BS volatility" type="number" min="0" max="500" step="0.1" value={volatilityPercent} onChange={(event) => invalidate(() => setVolatilityPercent(Number(event.target.value)))} /></label> : <label className="space-y-1.5 text-xs text-muted-foreground">Observed option price<Input aria-label="BS market price" type="number" min="0" step="0.0001" value={marketPrice} onChange={(event) => invalidate(() => setMarketPrice(Number(event.target.value)))} /></label>}
+              </div>
+            </div>
+            <details>
+              <summary>Rates and conventions <span className="ml-1 font-mono text-xs text-muted-foreground">r {riskFreeRatePercent}% · q {dividendYieldPercent}%</span>{customMarket && <span className="ml-2 text-primary">Modified</span>}</summary>
+              <div className="grid grid-cols-2 gap-3 pb-2">
+                <label className="space-y-1.5 text-xs text-muted-foreground">Currency<Input aria-label="BS currency" maxLength={3} value={currency} onChange={(event) => invalidate(() => setCurrency(event.target.value.toUpperCase()))} /></label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Day-count<Input value="ACT/365F" readOnly aria-label="BS day count" /></label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Risk-free r (%)<Input aria-label="BS risk-free rate" type="number" step="0.1" value={riskFreeRatePercent} onChange={(event) => invalidate(() => setRiskFreeRatePercent(Number(event.target.value)))} /></label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Dividend q (%)<Input aria-label="BS dividend yield" type="number" step="0.1" value={dividendYieldPercent} onChange={(event) => invalidate(() => setDividendYieldPercent(Number(event.target.value)))} /></label>
               </div>
-              {quoteMode === 'volatility' ? <label className="block space-y-1.5 text-xs text-muted-foreground">Volatility σ (%)<Input aria-label="BS volatility" type="number" min="0" max="500" step="0.1" value={volatilityPercent} onChange={(event) => invalidate(() => setVolatilityPercent(Number(event.target.value)))} /></label> : <label className="block space-y-1.5 text-xs text-muted-foreground">Observed option price<Input aria-label="BS market price" type="number" min="0" step="0.0001" value={marketPrice} onChange={(event) => invalidate(() => setMarketPrice(Number(event.target.value)))} /></label>}
-              <p className="rounded-md border bg-secondary/20 p-3 text-xs text-muted-foreground">Rates and dividend yield are continuously compounded. Maturity is converted exactly as days ÷ 365. IV inversion rejects prices outside no-arbitrage and engine bounds.</p>
-              <Button variant="finance" size="lg" className="min-h-[44px] w-full" onClick={run} disabled={busy} data-bs-run="true"><Play className="mr-2 h-4 w-4" />{busy ? 'Calculating…' : 'Run pricing analysis'}</Button>
-              {error && <Alert variant="destructive" data-bs-error="true"><AlertTriangle className="h-4 w-4" /><AlertTitle>Analysis rejected</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
-            </Card>
+              <p className="pb-2 text-xs text-muted-foreground">Rates and dividend yield are continuously compounded. Maturity is converted exactly as days ÷ 365. IV inversion rejects prices outside no-arbitrage and engine bounds.</p>
+            </details>
 
-            <Card className="space-y-4 p-5">
-              <h2 className="font-semibold">Position & exact shocks</h2>
-              <div className="grid grid-cols-2 gap-3">
+            <details>
+              <summary>Position settings{positioned && <span className="ml-2 text-primary">Modified</span>}</summary>
+              <div className="grid grid-cols-2 gap-3 pb-2">
                 <label className="space-y-1.5 text-xs text-muted-foreground">Position<select aria-label="BS position" className={selectClassName} value={position} onChange={(event) => invalidate(() => setPosition(event.target.value as Position))}><option value="long">Long</option><option value="short">Short</option></select></label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Quantity<Input aria-label="BS quantity" type="number" min="1" step="1" value={quantity} onChange={(event) => invalidate(() => setQuantity(Number(event.target.value)))} /></label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Multiplier<Input aria-label="BS multiplier" type="number" min="0.00000001" value={multiplier} onChange={(event) => invalidate(() => setMultiplier(Number(event.target.value)))} /></label>
+              </div>
+            </details>
+            <details>
+              <summary>Exact shocks{customShocks && <span className="ml-2 text-primary">Modified</span>}</summary>
+              <div className="grid grid-cols-2 gap-3 pb-2">
                 <label className="space-y-1.5 text-xs text-muted-foreground">Spot shock ± (%)<Input aria-label="BS spot shock" type="number" min="0" max="95" step="0.1" value={spotShockPercent} onChange={(event) => invalidate(() => setSpotShockPercent(Number(event.target.value)))} /></label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Vol shock ± (pts)<Input aria-label="BS volatility shock" type="number" min="0" max="500" step="0.1" value={volShockPointsPercent} onChange={(event) => invalidate(() => setVolShockPointsPercent(Number(event.target.value)))} /></label>
                 <label className="space-y-1.5 text-xs text-muted-foreground">Time forward (days)<Input aria-label="BS days shock" type="number" min="0" max="10950" step="1" value={daysShock} onChange={(event) => invalidate(() => setDaysShock(Number(event.target.value)))} /></label>
               </div>
-            </Card>
-          </div>
+            </details>
+            <Button variant="finance" size="lg" className="bs-desk__run mt-3 min-h-[44px] w-full" onClick={run} disabled={busy} data-bs-run="true"><Play className="mr-2 h-4 w-4" />{busy ? 'Calculating…' : 'Run pricing analysis'}</Button>
+            {error && <Alert variant="destructive" className="mt-3" data-bs-error="true"><AlertTriangle className="h-4 w-4" /><AlertTitle>Analysis rejected</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+          </section>
 
-          <div className="min-w-0 space-y-5">
-            {!result && !busy && <Card className="flex min-h-[420px] items-center justify-center p-8 text-center"><div className="max-w-lg"><ShieldCheck className="mx-auto h-10 w-10 text-primary" /><h2 className="mt-4 text-xl font-semibold">One canonical price, fully auditable</h2><p className="mt-2 text-sm text-muted-foreground">Run the contract to reconcile call, put, parity, signed portfolio Greeks and exact spot, volatility and time shocks.</p></div></Card>}
-            {busy && <Card className="flex min-h-[420px] items-center justify-center p-8"><div className="text-center"><Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" /><p className="mt-3 text-sm text-muted-foreground">Pricing and binding evidence locally…</p></div></Card>}
+          <section className="bs-desk__stage" aria-label="Pricing result" aria-busy={busy}>
+            {!result && !busy && <div className="bs-desk__status"><ShieldCheck className="h-6 w-6 text-primary" aria-hidden="true" /><h2 className="mt-3 text-xl font-semibold">One canonical price, fully auditable</h2><p className="mt-2 max-w-lg text-sm text-muted-foreground">Run the contract to reconcile call, put, parity, signed portfolio Greeks and exact spot, volatility and time shocks.</p></div>}
+            {busy && <div className="bs-desk__status" role="status"><Loader2 className="h-6 w-6 motion-safe:animate-spin text-primary" aria-hidden="true" /><p className="mt-3 text-sm text-muted-foreground">Pricing and binding evidence locally…</p></div>}
             {result && <div data-bs-results="true" className="space-y-5">
-              <Card className="p-5">
+              <section className="bs-desk__result" aria-label="Quote summary">
+                <div className="bs-desk__quote" data-quote-mode={result.input.quoteMode}>
+                  <div>
+                    <h2 className="tool-workspace__caption uppercase">{result.input.optionType} · Selected unit price</h2>
+                    <p className="bs-desk__price">{formatMoney(result.selected.unitPrice, resultCurrency)}</p>
+                  </div>
+                  {result.input.quoteMode === 'market_price' && <div className="bs-desk__implied">
+                    <p className="tool-workspace__caption uppercase">Implied volatility</p>
+                    <p className="bs-desk__price">{formatPercent(result.quote.impliedVolatility, 4)}</p>
+                  </div>}
+                  {result.selected.limit !== 'regular' && <span className="bs-desk__limit tool-workspace__caption">{result.selected.limit.replaceAll('_', ' ')}</span>}
+                </div>
+                <div className="bs-desk__risk-head">
+                  <h3>Price sensitivities</h3>
+                  <p>Per option · Vega and rho per percentage point · Theta per calendar day</p>
+                </div>
+                <dl className="bs-desk__metrics">
+                  {Object.entries(result.selected.greeks).map(([greek, value]) => <div key={greek}>
+                    <dt className="tool-workspace__caption capitalize">{greek}</dt>
+                    <dd>{formatNumber(value as number, 6)}</dd>
+                  </div>)}
+                </dl>
+                <dl className="bs-desk__context">
+                  <div><dt className="tool-workspace__caption">Portfolio value</dt><dd className="mt-1 font-mono text-sm">{formatMoney(result.selected.portfolioValue, resultCurrency, 2)}</dd></div>
+                  <div><dt className="tool-workspace__caption">Effective volatility</dt><dd className="mt-1 font-mono text-sm">{formatPercent(result.quote.impliedVolatility, 4)}</dd></div>
+                  <div><dt className="tool-workspace__caption">Put-call parity</dt><dd className={`mt-1 font-mono text-sm ${result.parity.holds ? 'text-emerald-500' : 'text-red-500'}`}>{result.parity.holds ? 'PASS' : 'FAIL'}</dd><dd className="tool-workspace__caption">residual {formatNumber(result.parity.residual, 10)}</dd></div>
+                </dl>
+              </section>
+              <Tabs defaultValue="prices" onValueChange={(value) => {
+                if (value === 'audit' && sessionHistory.current) sessionHistory.current.open = true;
+              }}>
+                <TabsList className="bs-desk__tabs flex h-auto w-full"><TabsTrigger value="prices">Call & put</TabsTrigger><TabsTrigger value="greeks">Greeks</TabsTrigger><TabsTrigger value="scenarios">Scenarios</TabsTrigger><TabsTrigger value="sensitivities">Sensitivities</TabsTrigger><TabsTrigger value="audit">Audit</TabsTrigger></TabsList>
+                <TabsContent value="prices" className="bs-desk__analysis">
+                  <h3>European call and put</h3>
+                  <Table className="bs-desk__comparison" aria-label="European option price comparison">
+                    <TableHeader><TableRow>
+                      <TableHead scope="col">Contract</TableHead>
+                      <TableHead scope="col" className="text-right">Unit price</TableHead>
+                      <TableHead scope="col" className="text-right">Signed position value</TableHead>
+                    </TableRow></TableHeader>
+                    <TableBody>{[result.call, result.put].map((option: typeof result.call) => {
+                      const selected = option.type === result.input.optionType;
+                      return <TableRow key={option.type} data-selected={selected}>
+                        <th scope="row">
+                          {option.type === 'call' ? 'European Call' : 'European Put'}
+                          {selected && <small>Selected</small>}
+                        </th>
+                        <TableCell className="text-right font-mono">{formatMoney(option.unitPrice, resultCurrency)}</TableCell>
+                        <TableCell className="text-right font-mono">{formatMoney(option.portfolioValue, resultCurrency, 2)}</TableCell>
+                      </TableRow>;
+                    })}</TableBody>
+                  </Table>
+                  {result.quote.solver && <Alert className="bs-desk__note border-emerald-500/30">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                    <AlertTitle>Strict implied volatility converged</AlertTitle>
+                    <AlertDescription>{result.quote.solver.method.replaceAll('_', ' ')} · {result.quote.solver.iterations} iterations · residual {formatNumber(result.quote.solver.residual, 12)}.</AlertDescription>
+                  </Alert>}
+                </TabsContent>
+                <TabsContent value="greeks" className="bs-desk__analysis"><h3 className="font-semibold">Selected option Greeks</h3><p className="mt-1 text-xs text-muted-foreground">Unit and signed portfolio exposure. Vega and rho are per 1 percentage point; theta is per calendar day.</p><div className="bs-desk__table"><Table><TableHeader><TableRow><TableHead>Greek</TableHead><TableHead>Unit convention</TableHead><TableHead className="text-right">Unit</TableHead><TableHead className="text-right">Portfolio</TableHead></TableRow></TableHeader><TableBody>{Object.entries(result.selected.greeks).map(([greek, value]) => <TableRow key={greek}><TableCell className="capitalize font-medium">{greek}</TableCell><TableCell className="text-xs text-muted-foreground">{result.conventions[greek]}</TableCell><TableCell className="text-right font-mono">{formatNumber(value as number, 8)}</TableCell><TableCell className="text-right font-mono">{formatNumber(result.selected.portfolioGreeks[greek], 6)}</TableCell></TableRow>)}</TableBody></Table></div></TabsContent>
+                <TabsContent value="scenarios" className="bs-desk__analysis"><h3 className="font-semibold">Exact one-factor shocks</h3><p className="mt-1 text-xs text-muted-foreground">Every row reprices the selected option; unshocked factors stay at base, volatility floors explicitly at zero and time floors explicitly at expiry.</p><div className="bs-desk__table"><Table><TableHeader><TableRow><TableHead>Scenario</TableHead><TableHead className="text-right">Spot</TableHead><TableHead className="text-right">Vol</TableHead><TableHead className="text-right">T years</TableHead><TableHead className="text-right">Unit price</TableHead><TableHead className="text-right">Portfolio P&amp;L</TableHead></TableRow></TableHeader><TableBody>{result.scenarios.map((row: any) => <TableRow key={row.scenario}><TableCell className="font-medium">{row.scenario.replaceAll('_', ' ')}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.spot, 4)}</TableCell><TableCell className="text-right font-mono">{formatPercent(row.volatility, 2)}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.maturityYears, 6)}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.unitPrice, 6)}</TableCell><TableCell className={`text-right font-mono ${row.pnl >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{formatMoney(row.pnl, resultCurrency, 2)}</TableCell></TableRow>)}</TableBody></Table></div></TabsContent>
+                <TabsContent value="sensitivities" className="bs-desk__analysis"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">Position sensitivity</h3><p className="mt-1 text-xs text-muted-foreground">21 canonical points; signed portfolio value uses quantity × multiplier × position.</p></div><select aria-label="BS sensitivity axis" className={`${selectClassName} w-48`} value={sensitivityAxis} onChange={(event) => setSensitivityAxis(event.target.value as SensitivityAxis)}><option value="spot">Spot 60%–140%</option><option value="volatility">Volatility ±10 pts</option><option value="maturity">Maturity horizon</option></select></div><div className="bs-desk__chart" data-bs-sensitivity-chart="true"><ResponsiveContainer width="100%" height="100%"><LineChart data={sensitivityRows}><CartesianGrid strokeDasharray="3 3" opacity={0.25} /><XAxis dataKey="x" tickFormatter={xFormatter} /><YAxis tickFormatter={(value) => formatNumber(Number(value), 0)} /><Tooltip labelFormatter={(value) => `${sensitivityLabel}: ${xFormatter(Number(value))}`} formatter={(value) => [formatMoney(Number(value), resultCurrency, 2), 'Portfolio value']} /><ReferenceLine x={sensitivityAxis === 'spot' ? result.input.spot : sensitivityAxis === 'volatility' ? result.quote.impliedVolatility : result.input.maturityYears} stroke="#94a3b8" strokeDasharray="4 4" /><Line type="monotone" dataKey="portfolioValue" stroke="#3b82f6" strokeWidth={2} dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></div></TabsContent>
+                <TabsContent value="audit" className="bs-desk__analysis">
+                  <h3>Conventions &amp; evidence</h3>
+                  <Alert className="bs-desk__note border-emerald-500/30">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                    <AlertTitle>Input-bound output</AlertTitle>
+                    <AlertDescription>The SHA-256 identifier is computed from the exact normalized input contract before pricing.</AlertDescription>
+                  </Alert>
+                  <div className="bs-desk__prose">
+                    <p>European exercise · risk-neutral Q · continuously compounded rates and continuous dividend yield.</p>
+                    <p>Day-count: {result.conventions.dayCount}. Inputs are supplied for education. The calculation uses no live market feed.</p>
+                    <ul className="list-disc space-y-1 pl-5">
+                      <li>Constant volatility and rates.</li>
+                      <li>The model excludes smile, jumps, liquidity, transaction costs and early exercise.</li>
+                      <li>Scenario shocks are exact one-factor repricings.</li>
+                    </ul>
+                  </div>
+                </TabsContent>
+              </Tabs>
+              <section className="bs-desk__evidence" aria-label="Run evidence and exports">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold">Canonical analysis</h2><Badge variant="secondary">{result.input.optionType.toUpperCase()}</Badge><Badge variant="outline">Engine {result.engineVersion}</Badge>{result.selected.limit !== 'regular' && <Badge variant="outline">{result.selected.limit.replaceAll('_', ' ')}</Badge>}</div><p className="mt-1 break-all font-mono text-xs text-muted-foreground">SHA-256 {result.analysisId}</p></div>
                   <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => downloadTextFile(`tpl-bs-${result.analysisId.slice(0, 10)}.json`, buildBlackScholesJson(result), 'application/json')}><FileJson className="mr-2 h-4 w-4" />JSON</Button><Button size="sm" variant="outline" onClick={() => downloadTextFile(`tpl-bs-scenarios-${result.analysisId.slice(0, 10)}.csv`, buildBlackScholesScenarioCsv(result), 'text/csv')}><Download className="mr-2 h-4 w-4" />Scenarios CSV</Button><Button size="sm" variant="outline" onClick={() => downloadTextFile(`tpl-bs-sensitivities-${result.analysisId.slice(0, 10)}.csv`, buildBlackScholesSensitivityCsv(result), 'text/csv')}><Download className="mr-2 h-4 w-4" />Sensitivities CSV</Button></div>
                 </div>
-                <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4"><Card className="p-4"><p className="text-xs uppercase text-muted-foreground">Selected unit price</p><p className="mt-2 text-xl font-semibold">{formatMoney(result.selected.unitPrice, resultCurrency)}</p></Card><Card className="p-4"><p className="text-xs uppercase text-muted-foreground">Portfolio value</p><p className={`mt-2 text-xl font-semibold ${result.selected.portfolioValue >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{formatMoney(result.selected.portfolioValue, resultCurrency, 2)}</p></Card><Card className="p-4"><p className="text-xs uppercase text-muted-foreground">Effective volatility</p><p className="mt-2 text-xl font-semibold">{formatPercent(result.quote.impliedVolatility, 4)}</p></Card><Card className="p-4"><p className="text-xs uppercase text-muted-foreground">Put-call parity</p><p className={`mt-2 text-xl font-semibold ${result.parity.holds ? 'text-emerald-500' : 'text-red-500'}`}>{result.parity.holds ? 'PASS' : 'FAIL'}</p><p className="mt-1 font-mono text-xs text-muted-foreground">residual {formatNumber(result.parity.residual, 10)}</p></Card></div>
-              </Card>
-
-              <Card className="p-5" data-bs-next-steps="true">
+              </section>
+              <p className="text-xs text-muted-foreground">Boundary policy: volatility sensitivities are clipped to [0%, 500%], maturity is floored at expiry, and the zero-volatility forward-ATM kink uses the declared symmetric half-Greek convention shown in Audit.</p>
+              <section className="bs-desk__related" data-bs-next-steps="true">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div><h3 className="font-semibold">Continue from this analysis</h3><p className="mt-1 text-xs text-muted-foreground">Turn the free European benchmark into a strategy, a simulation or a richer volatility workflow.</p></div>
-                  <Button asChild size="sm" variant="outline"><Link to="/courses/black-scholes">Review the free course<ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+                  <Button asChild size="sm" variant="ghost"><Link to="/courses/black-scholes">Review the free course<ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
                 </div>
-                <div className="mt-4 grid gap-3 md:grid-cols-2">
-                  <div className="rounded-md border p-4"><Badge variant="secondary">Starter</Badge><p className="mt-2 text-sm font-medium">Move from one option to portfolio decisions</p><p className="mt-1 text-xs text-muted-foreground">Build exact terminal payoffs or simulate path-dependent pricing and P/L risk.</p><div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><Link to="/tools/payoff">Payoff Strategy</Link></Button><Button asChild size="sm" variant="outline"><Link to="/tools/mc">Monte Carlo</Link></Button></div></div>
-                  <div className="rounded-md border p-4"><Badge>Student</Badge><p className="mt-2 text-sm font-medium">Go beyond the closed-form assumptions</p><p className="mt-1 text-xs text-muted-foreground">Inspect American exercise, calibrate models and audit the implied-volatility surface.</p><div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><Link to="/tools/binomial">American CRR</Link></Button><Button asChild size="sm" variant="outline"><Link to="/tools/calib">Calibration</Link></Button><Button asChild size="sm" variant="outline"><Link to="/tools/volsurface">Vol Surface</Link></Button></div></div>
+                <div className="bs-desk__related-links">
+                  <div className="bs-desk__related-group"><Badge variant="secondary">Starter</Badge><p className="mt-2 text-sm font-medium">Move from one option to portfolio decisions</p><p className="mt-1 text-xs text-muted-foreground">Build exact terminal payoffs or simulate path-dependent pricing and P/L risk.</p><div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm" variant="ghost"><Link to="/tools/payoff">Payoff Strategy</Link></Button><Button asChild size="sm" variant="ghost"><Link to="/tools/mc">Monte Carlo</Link></Button></div></div>
+                  <div className="bs-desk__related-group"><Badge>Student</Badge><p className="mt-2 text-sm font-medium">Go beyond the closed-form assumptions</p><p className="mt-1 text-xs text-muted-foreground">Inspect American exercise, calibrate models and audit the implied-volatility surface.</p><div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm" variant="ghost"><Link to="/tools/binomial">American CRR</Link></Button><Button asChild size="sm" variant="ghost"><Link to="/tools/calib">Calibration</Link></Button><Button asChild size="sm" variant="ghost"><Link to="/tools/volsurface">Vol Surface</Link></Button></div></div>
                 </div>
-              </Card>
-              <p className="text-xs text-muted-foreground">Boundary policy: volatility sensitivities are clipped to [0%, 500%], maturity is floored at expiry, and the zero-volatility forward-ATM kink uses the declared symmetric half-Greek convention shown in Audit.</p>
-              <Tabs defaultValue="prices">
-                <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-5"><TabsTrigger value="prices">Call & put</TabsTrigger><TabsTrigger value="greeks">Greeks</TabsTrigger><TabsTrigger value="scenarios">Scenarios</TabsTrigger><TabsTrigger value="sensitivities">Sensitivities</TabsTrigger><TabsTrigger value="audit">Audit</TabsTrigger></TabsList>
-                <TabsContent value="prices" className="mt-4"><div className="grid gap-4 lg:grid-cols-2">{[result.call, result.put].map((option: any) => <Card className={`p-5 ${option.type === result.input.optionType ? 'border-primary/50' : ''}`} key={option.type}><div className="flex items-center justify-between"><h3 className="font-semibold capitalize">European {option.type}</h3>{option.type === result.input.optionType && <Badge>Selected</Badge>}</div><p className="mt-4 text-3xl font-semibold">{formatMoney(option.unitPrice, resultCurrency)}</p><p className="mt-2 text-sm text-muted-foreground">Signed position value: <span className="font-mono text-foreground">{formatMoney(option.portfolioValue, resultCurrency, 2)}</span></p></Card>)}</div>{result.quote.solver && <Alert className="mt-4 border-emerald-500/30 bg-emerald-500/5"><CheckCircle2 className="h-4 w-4 text-emerald-500" /><AlertTitle>Strict implied volatility converged</AlertTitle><AlertDescription>{result.quote.solver.method.replaceAll('_', ' ')} · {result.quote.solver.iterations} iterations · residual {formatNumber(result.quote.solver.residual, 12)}.</AlertDescription></Alert>}</TabsContent>
-                <TabsContent value="greeks" className="mt-4"><Card className="p-5"><h3 className="font-semibold">Selected option Greeks</h3><p className="mt-1 text-xs text-muted-foreground">Unit and signed portfolio exposure. Vega and rho are per 1 percentage point; theta is per calendar day.</p><div className="mt-4 overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>Greek</TableHead><TableHead>Unit convention</TableHead><TableHead className="text-right">Unit</TableHead><TableHead className="text-right">Portfolio</TableHead></TableRow></TableHeader><TableBody>{Object.entries(result.selected.greeks).map(([greek, value]) => <TableRow key={greek}><TableCell className="capitalize font-medium">{greek}</TableCell><TableCell className="text-xs text-muted-foreground">{result.conventions[greek]}</TableCell><TableCell className="text-right font-mono">{formatNumber(value as number, 8)}</TableCell><TableCell className="text-right font-mono">{formatNumber(result.selected.portfolioGreeks[greek], 6)}</TableCell></TableRow>)}</TableBody></Table></div></Card></TabsContent>
-                <TabsContent value="scenarios" className="mt-4"><Card className="p-5"><h3 className="font-semibold">Exact one-factor shocks</h3><p className="mt-1 text-xs text-muted-foreground">Every row reprices the selected option; unshocked factors stay at base, volatility floors explicitly at zero and time floors explicitly at expiry.</p><div className="mt-4 overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>Scenario</TableHead><TableHead className="text-right">Spot</TableHead><TableHead className="text-right">Vol</TableHead><TableHead className="text-right">T years</TableHead><TableHead className="text-right">Unit price</TableHead><TableHead className="text-right">Portfolio P&amp;L</TableHead></TableRow></TableHeader><TableBody>{result.scenarios.map((row: any) => <TableRow key={row.scenario}><TableCell className="font-medium">{row.scenario.replaceAll('_', ' ')}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.spot, 4)}</TableCell><TableCell className="text-right font-mono">{formatPercent(row.volatility, 2)}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.maturityYears, 6)}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.unitPrice, 6)}</TableCell><TableCell className={`text-right font-mono ${row.pnl >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{formatMoney(row.pnl, resultCurrency, 2)}</TableCell></TableRow>)}</TableBody></Table></div></Card></TabsContent>
-                <TabsContent value="sensitivities" className="mt-4"><Card className="min-w-0 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">Position sensitivity</h3><p className="mt-1 text-xs text-muted-foreground">21 canonical points; signed portfolio value uses quantity × multiplier × position.</p></div><select aria-label="BS sensitivity axis" className={`${selectClassName} w-48`} value={sensitivityAxis} onChange={(event) => setSensitivityAxis(event.target.value as SensitivityAxis)}><option value="spot">Spot 60%–140%</option><option value="volatility">Volatility ±10 pts</option><option value="maturity">Maturity horizon</option></select></div><div className="mt-4 h-[340px]" data-bs-sensitivity-chart="true"><ResponsiveContainer width="100%" height="100%"><LineChart data={sensitivityRows}><CartesianGrid strokeDasharray="3 3" opacity={0.25} /><XAxis dataKey="x" tickFormatter={xFormatter} /><YAxis tickFormatter={(value) => formatNumber(Number(value), 0)} /><Tooltip labelFormatter={(value) => `${sensitivityLabel}: ${xFormatter(Number(value))}`} formatter={(value) => [formatMoney(Number(value), resultCurrency, 2), 'Portfolio value']} /><ReferenceLine x={sensitivityAxis === 'spot' ? result.input.spot : sensitivityAxis === 'volatility' ? result.quote.impliedVolatility : result.input.maturityYears} stroke="#94a3b8" strokeDasharray="4 4" /><Line type="monotone" dataKey="portfolioValue" stroke="#3b82f6" strokeWidth={2} dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></div></Card></TabsContent>
-                <TabsContent value="audit" className="mt-4"><div className="grid gap-4 lg:grid-cols-2"><Card className="p-5"><h3 className="font-semibold">Conventions & evidence</h3><Alert className="mt-3 border-emerald-500/30 bg-emerald-500/5"><CheckCircle2 className="h-4 w-4 text-emerald-500" /><AlertTitle>Input-bound output</AlertTitle><AlertDescription>The SHA-256 identifier is computed from the exact normalized input contract before pricing.</AlertDescription></Alert><div className="mt-3 rounded-md border p-3 text-xs text-muted-foreground"><p>European exercise · risk-neutral Q · continuously compounded rates and continuous dividend yield.</p><p className="mt-2">Day-count: {result.conventions.dayCount}. User-supplied educational inputs; no live market quote is fetched.</p><ul className="mt-2 list-disc space-y-1 pl-5"><li>Constant volatility and rates.</li><li>No smile, jumps, liquidity, transaction costs or early exercise.</li><li>Scenario shocks are exact one-factor repricings.</li></ul></div></Card><Card className="p-5" data-bs-history="true"><div className="flex items-center justify-between"><h3 className="font-semibold">Successful session runs</h3><Button size="sm" variant="ghost" onClick={() => setHistory([])}><RotateCcw className="mr-2 h-4 w-4" />Clear</Button></div>{history.length ? <div className="mt-3 space-y-2">{history.map((item) => <div key={`${item.run}-${item.analysisId}`} className="rounded-md border p-3 text-xs"><div className="flex justify-between gap-2"><span className="font-mono">Run {item.run} · {item.optionType.toUpperCase()} · {item.quoteMode}</span><span className="font-mono text-muted-foreground">{item.analysisId.slice(0, 10)}</span></div><p className="mt-1 text-muted-foreground">{formatMoney(item.unitPrice, item.currency)} · IV {formatPercent(item.impliedVolatility, 4)}</p></div>)}</div> : <p className="mt-3 text-sm text-muted-foreground">No successful run in this browser session.</p>}</Card></div></TabsContent>
-              </Tabs>
+              </section>
             </div>}
-          </div>
+          </section>
         </div>
+        <details id="bs-session-history" ref={sessionHistory} className="tool-workspace__methodology">
+          <summary>History · {history.length} successful session {history.length === 1 ? 'run' : 'runs'}</summary>
+          <section className="bs-desk__history" data-bs-history="true"><div className="flex items-center justify-between"><h3 className="font-semibold">Successful session runs</h3><Button size="sm" variant="ghost" onClick={() => setHistory([])}><RotateCcw className="mr-2 h-4 w-4" />Clear</Button></div>{history.length ? <div className="mt-3 space-y-2">{history.map((item) => <div key={`${item.run}-${item.analysisId}`} className="bs-desk__history-row"><div className="flex justify-between gap-2"><span className="font-mono">Run {item.run} · {item.optionType.toUpperCase()} · {item.quoteMode}</span><span className="font-mono text-muted-foreground">{item.analysisId.slice(0, 10)}</span></div><p className="mt-1 text-muted-foreground">{formatMoney(item.unitPrice, item.currency)} · IV {formatPercent(item.impliedVolatility, 4)}</p></div>)}</div> : <p className="mt-3 text-sm text-muted-foreground">No successful run in this browser session.</p>}</section>
+        </details>
       </div>
     </ToolPageLayout>
   );

@@ -19,6 +19,8 @@ const tokenValue = (source, name) => source.match(new RegExp(`--${name}\\s*:\\s*
 
 const appSource = read('src/claude/ClaudeFrontend.jsx');
 const shellCss = read('src/claude/claude.css');
+const heroSource = read('src/claude/quantHero/QuantHero.jsx');
+const heroCss = read('src/claude/quantHero/QuantHero.css');
 const agentCss = read('src/agent/agent.css');
 const agentDockSource = read('src/agent/AgentDock.jsx');
 const appShellSource = read('src/App.tsx');
@@ -28,9 +30,7 @@ const html = read('index.html');
 try {
   requireMarkers(appSource, [
     'className="home-page"',
-    'className="hero-grid home-hero"',
-    'className="hero-secondary-grid"',
-    'className="hero-trust-row"',
+    '<QuantHero',
     'className="grid-4 audience-grid"',
     'className="audience-card-kicker mono"',
     'className="grid-3 curriculum-grid"',
@@ -39,7 +39,18 @@ try {
     'const ICONS = {',
     'const Glyph = ICONS[name];',
   ], 'semantic shell hooks');
-  pass(1, 'semantic shell hooks', 'home, balanced hero, trust, typographic cards, CTA and SVG action-icon hooks present', 'validate composition balance');
+  requireMarkers(heroSource, [
+    'className="quant-hero"',
+    "'hidden-risk'",
+    "'pricing-surface'",
+    'aria-label="Quantitative Canvas"',
+    'data-scene={id}',
+    'aria-roledescription="carousel"',
+    'Pause scene rotation',
+    'prefers-reduced-motion',
+    '12_000',
+  ], 'hero scene hooks');
+  pass(1, 'semantic shell hooks', 'home, Quantitative Canvas, typographic cards, CTA and SVG action-icon hooks present', 'validate composition balance');
 } catch (error) {
   fail(1, 'semantic shell hooks', error.message, 'restore the restyle hooks in ClaudeFrontend.jsx');
 }
@@ -48,26 +59,12 @@ try {
   const audienceCardStart = appSource.indexOf('className="panel audience-card"');
   const audienceCardEnd = appSource.indexOf('))}', audienceCardStart);
   const audienceCardSource = appSource.slice(audienceCardStart, audienceCardEnd);
-  const heroBlockStart = appSource.indexOf('function HeroBlock()');
-  const heroBlockEnd = appSource.indexOf('function BuiltForBlock()', heroBlockStart);
-  const heroBlockSource = appSource.slice(heroBlockStart, heroBlockEnd);
   if (audienceCardStart < 0 || audienceCardEnd < 0 || audienceCardSource.includes('<Icon')) {
     throw new Error('audience card headers must remain typographic and icon-free');
   }
-  if (heroBlockSource.includes("gridTemplateColumns:'1.4fr 1fr'")) {
-    throw new Error('legacy narrow-column hero split is still present');
-  }
-  requireMarkers(appSource, [
-    'data-hero-market-chart="true"',
-    'const HERO_TARGET_SPOT = 5872.34;',
-    'const raw = genWalk(120,100,',
-  ], 'reproducible market chart');
   requireMarkers(shellCss, [
-    '.hero-evidence-details summary{',
-    '.hero-secondary-grid{',
-    '.hero-path-stats{display:grid',
     '.audience-card-title{',
-  ], 'balanced hero and card CSS');
+  ], 'audience card CSS');
   requireMarkers(agentCss, [
     'right: 24px; top: 23px; bottom: auto;',
     'width: 44px; height: 44px;',
@@ -82,16 +79,13 @@ try {
     '<Sparkles size={18} aria-hidden="true" />',
     '<LoaderCircle className="agui-loader-icon" size={18} aria-hidden="true" />',
   ], 'deferred assistant launcher action icon');
-  requireMarkers(appSource, ['<details className="hero-evidence-details">', '<summary>About this chart'], 'model evidence disclosure');
-  pass(2, 'composition balance', 'reproducible market price paths are restored, chart context is optional, card headers are icon-free and the mobile launcher clears navigation', 'validate responsive visual layer');
+  pass(2, 'composition balance', 'card headers are icon-free and the mobile launcher clears navigation', 'validate responsive visual layer');
 } catch (error) {
-  fail(2, 'composition balance', error.message, 'restore the balanced hero/card composition and safe launcher placement');
+  fail(2, 'composition balance', error.message, 'restore typographic cards and safe launcher placement');
 }
 
 try {
   requireMarkers(shellCss, [
-    '.home-hero{',
-    '.hero-trust-row{',
     '.audience-card{',
     '.course-card{',
     '.curriculum-grid .course-card:last-child{',
@@ -100,6 +94,7 @@ try {
     '@media (max-width:480px)',
     '@media (prefers-reduced-motion:reduce)',
   ], 'responsive visual layer');
+  requireMarkers(heroCss, ['prefers-reduced-motion'], 'hero motion preference');
   pass(3, 'responsive visual layer', 'desktop, 760 px, 480 px and reduced-motion rules present', 'validate shared tokens');
 } catch (error) {
   fail(3, 'responsive visual layer', error.message, 'restore responsive and motion-safe CSS');
@@ -113,32 +108,19 @@ try {
     return !synchronous || !lazyShell || synchronous !== lazyShell;
   });
   if (mismatches.length) throw new Error(`unsynchronised tokens: ${mismatches.join(', ')}`);
-  pass(4, 'shared token parity', `${sharedTokens.length} synchronous/lazy tokens agree`, 'validate trust language');
+  pass(4, 'shared token parity', `${sharedTokens.length} synchronous/lazy tokens agree`, 'validate self-contained assets');
 } catch (error) {
   fail(4, 'shared token parity', error.message, 'align src/index.css and src/claude/claude.css');
 }
 
 try {
-  requireMarkers(appSource, [
-    'REFERENCE SNAPSHOT',
-    'NOT LIVE MARKET DATA',
-    'DETERMINISTIC DEMO',
-    'Illustrative scenario · not a market feed',
-    'They are not historical observations or current SPX quotes.',
-  ], 'market-data honesty copy');
-  pass(5, 'market-data honesty copy', 'reference snapshot, deterministic-demo and simulated market-data limits preserved', 'validate self-contained assets');
-} catch (error) {
-  fail(5, 'market-data honesty copy', error.message, 'restore the client-facing trust disclosures');
-}
-
-try {
   const externalFontPattern = /fonts\.(googleapis|gstatic)\.com|@import\s+url\(https?:/i;
-  if (externalFontPattern.test(`${html}\n${baseCss}\n${shellCss}`)) {
+  if (externalFontPattern.test(`${html}\n${baseCss}\n${shellCss}\n${heroCss}`)) {
     throw new Error('external font or CSS CDN introduced');
   }
-  pass(6, 'self-contained visual assets', 'no external font/CSS dependency introduced', 'complete');
+  pass(5, 'self-contained visual assets', 'no external font/CSS dependency introduced', 'check Quantitative Canvas in the production browser smoke');
 } catch (error) {
-  fail(6, 'self-contained visual assets', error.message, 'remove the external visual dependency');
+  fail(5, 'self-contained visual assets', error.message, 'remove the external visual dependency');
 }
 
 if (process.exitCode) {

@@ -1,11 +1,13 @@
 import React from 'react';
 import AuthenticationPage from './AuthenticationPage';
+import QuantHero from './quantHero/QuantHero';
 import InterviewPilotMetrics from './InterviewPilotMetrics';
 import ForumWorkspace from './ForumWorkspace';
 import { StrategyPayoffFigure, SimulationComparison } from './LabIllustrations';
 import { shortStrangleScenario } from '../lib/teachingScenarios.mjs';
 import { interviewProgressView,learningProgressView } from '../lib/learnerProgress.mjs';
 import LearningActivity from './LearningActivity';
+import './researchReader.css';
 import { loadPracticeReference } from '../lib/practiceReferenceCatalog.mjs';
 import { AboutPage, ServiceUnavailable, RouteMetadata, downloadExercise, downloadExerciseMarkdown } from './DeliverySupport';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
@@ -116,6 +118,10 @@ const BondLabTool = React.lazy(() => import('../components/tools/BondLab'));
 const VolSurfaceLabTool = React.lazy(() => import('../components/tools/VolSurfaceLab'));
 const BlackScholesLabTool = React.lazy(() => import('../components/tools/BlackScholesLab'));
 import './claude.css';
+import './advancedDesk.css';
+import { ToolWorkspaceContext } from '../components/tools/ToolWorkspaceContext';
+import './researchGallery.css';
+import './researchProduct.css';
 
 
 // ===== src\lib.jsx =====
@@ -1247,96 +1253,26 @@ Object.assign(window, {ChartFrame, LineChart, HeatmapChart, Spark, BarChart, Ord
 function HomePage() {
   return (
     <div className="home-page">
+      <QuantHero/>
       <div className="container">
-        <HeroBlock/>
+        <nav className="gallery-entry" aria-label="Explore ThePricingLibrary">
+          <Link to="/courses"><span className="label">Learn</span><strong>Courses</strong><Icon name="arrow-right" size={15}/></Link>
+          <Link to="/tools"><span className="label">Calculate</span><strong>Tools</strong><Icon name="arrow-right" size={15}/></Link>
+          <Link to="/interview"><span className="label">Practise</span><strong>Interview Lab</strong><Icon name="arrow-right" size={15}/></Link>
+        </nav>
         <div className="home-market-context"><TopStrip/></div>
         <CurriculumPreview/>
         <ToolsPreview/>
+        <section className="gallery-feature" aria-labelledby="home-interview-title">
+          <div><span className="label">Interview practice</span><h2 id="home-interview-title">Price a European call</h2><p>Work from a market ticket, submit your analysis and review its numerical evidence.</p></div>
+          <Link className="btn btn-outline" to="/interview/call-quote">Try the free case <Icon name="arrow-right" size={14}/></Link>
+        </section>
         <BuiltForBlock/>
         <CommunityPreview/>
         <FinalCTA/>
       </div>
       <NewsletterStrip/>
     </div>
-  );
-}
-
-const HERO_TARGET_SPOT = 5872.34;
-
-function HeroBlock() {
-  const fillId = `hero-signature-${React.useId().replace(/:/g,'')}`;
-  const paths = useMemo(()=>[7,19].map((seed,index)=>{
-    const raw = genWalk(120,100,index?0.011:0.014,index?0.0002:0.0006,seed);
-    const scale = HERO_TARGET_SPOT * (index?0.985:1) / raw[raw.length-1].y;
-    return raw.map(point=>({...point,y:Number((point.y*scale).toFixed(2))}));
-  }),[]);
-  const prices = paths[0].map(point=>point.y);
-  const pathStats = [['Open',prices[0]],['High',Math.max(...prices)],['Low',Math.min(...prices)]];
-  const formatIndex = value=>value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const graph = useMemo(()=>{
-    const values = paths.flatMap(series=>series.map(point=>point.y));
-    const low = Math.min(...values), high = Math.max(...values);
-    const y = value=>260-(value-low)/(high-low)*210;
-    const path = series=>series.map((point,index)=>`${index?'L':'M'} ${(index/(series.length-1)*1000).toFixed(2)} ${y(point.y).toFixed(2)}`).join(' ');
-    return {scenario:path(paths[0]),reference:path(paths[1]),endY:y(paths[0][paths[0].length-1].y)};
-  },[paths]);
-  return (
-    <section className="hero-grid home-hero" data-hero-layout="signature">
-      <div className="hero-left">
-        <div className="hero-eyebrow"><span>The quant finance workspace</span></div>
-        <h1 className="hero-title">Build your<br/><em className="accent">quant intuition.</em></h1>
-        <p className="hero-sub">Go from a formula to a pricing decision. Learn the models, explore the numbers and make sense of risk — in one workspace.</p>
-        <div className="hero-ctas">
-          <Link to="/tools/bs-pricer" className="btn btn-primary">Try Black-Scholes<span className="hero-cta-arrow"><Icon name="arrow-right" size={15}/></span></Link>
-          <Link to="/courses" className="btn btn-ghost">Browse courses<Icon name="arrow-right" size={14}/></Link>
-        </div>
-        <p className="hero-start-note">Free calculator · no account required</p>
-      </div>
-      <div className="hero-demo-stage">
-        <div className="hero-right hero-terminal" aria-label="Illustrative stock market overview" data-hero-market-chart="true">
-          <div className="hero-terminal-grid">
-            <div className="hero-chart-wrap" style={{'--hero-point-y':`${graph.endY/300*100}%`,'--hero-point-x':'83.333333%'}}>
-              <svg viewBox="0 0 1200 300" preserveAspectRatio="none" role="img" aria-label="Illustrative SPX scenario and reference path; 120 simulated observations, not live market prices">
-                <defs>
-                  <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#FF3654" stopOpacity=".14"/>
-                    <stop offset="100%" stopColor="#FF3654" stopOpacity="0"/>
-                  </linearGradient>
-                </defs>
-                <path d={`${graph.scenario} L 1000 300 L 0 300 Z`} fill={`url(#${fillId})`} aria-hidden="true"/>
-                <path data-hero-reference-path="true" d={graph.reference} fill="none" stroke="#8C96A6" strokeWidth="1" opacity=".26" vectorEffect="non-scaling-stroke"/>
-                <path data-hero-scenario-path="true" d={graph.scenario} fill="none" stroke="#FF3654" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
-                <circle data-hero-endpoint="true" cx="1000" cy={graph.endY} r="4" fill="#FF3654"/>
-              </svg>
-              <div className="hero-quote-head" data-hero-quote="true">
-                <span className="micro">SPX · simulated scenario</span>
-                <div className="hero-market-value" data-hero-spot={prices[prices.length-1]}>{formatIndex(prices[prices.length-1])}</div>
-                <span className="hero-market-unit">Index points</span>
-              </div>
-            </div>
-            <div className="hero-signature-footer">
-              <div className="hero-trust-row" aria-label="Platform trust principles">
-                <span><i className="trust-mark" aria-hidden="true"></i> Source-grounded</span>
-                <span><i className="trust-mark" aria-hidden="true"></i> Engine-verified</span>
-                <span><i className="trust-mark" aria-hidden="true"></i> Limits disclosed</span>
-              </div>
-              <div className="hero-signature-status"><span className="badge badge-amber">DETERMINISTIC DEMO</span><p className="hero-demo-note">Illustrative scenario · not a market feed</p></div>
-            </div>
-            <details className="hero-evidence-details">
-              <summary>About this chart <Icon name="plus" size={14}/></summary>
-              <div className="hero-secondary-grid">
-                <div><strong>Illustrative price paths</strong><p>Two reproducible, simulated paths of 120 observations show how an index can move. They are not historical observations or current SPX quotes.</p></div>
-                <div><strong>Reading the chart</strong><p>The attached price and Open, High and Low values come from the same red scenario. The quiet grey line is a separate reference path, not a forecast.</p></div>
-                <div className="row hero-path-stats" aria-label="Illustrative price path statistics">
-                  {pathStats.map(([label,value])=><span key={label} data-hero-stat={label}><span>{label}</span><strong>{formatIndex(value)}</strong></span>)}
-                </div>
-                <div className="hero-market-legend"><span>Scenario</span><span>Reference path</span></div>
-              </div>
-            </details>
-          </div>
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -1543,7 +1479,7 @@ function CoursesPage() {
     return inTier && (!normalizedQuery || haystack.includes(normalizedQuery));
   });
   return (
-    <div className="container page catalogue-page">
+    <div className="container page catalogue-page gallery-catalogue">
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><span>/ courses</span></>}
         title="Course Catalogue"
@@ -1555,10 +1491,6 @@ function CoursesPage() {
           </>
         }
       />
-      <div className="catalogue-start">
-        <div><span className="micro">English · guided interview practice</span><h2>Start with a ticket you can defend.</h2><p>Choose a short session, submit your answer and reasoning, then test the idea on a new variant. The legacy course library is in French.</p></div>
-        <Link to="/interview" className="btn btn-outline">Open Interview Lab <Icon name="arrow-right" size={14}/></Link>
-      </div>
       <div className="tabs-bar" role="group" aria-label="Filter courses by tier">
         {tiers.map(t=>(
           <button key={t} aria-pressed={tab===t} className={"tab-btn "+(tab===t?'on':'')} onClick={()=>setTab(t)}>
@@ -1567,25 +1499,33 @@ function CoursesPage() {
         ))}
       </div>
       {list.length ? (
-        <div className="grid-3 catalogue-grid">
-          {list.map(c => <CourseCard key={c.id} c={c}/>)}
+        <div className="catalogue-grid gallery-course-index">
+          {list.map(c => <CourseCard key={c.id} c={c} catalogue/>)}
         </div>
       ) : (
         <div className="panel" style={{padding:28,textAlign:'center'}}><span className="mono mute">No course matches this search.</span></div>
       )}
+      <section className="gallery-feature" aria-label="Guided interview practice">
+        <div><span className="label">English · guided interview practice</span><h2>Start with a ticket you can defend.</h2><p>Choose a short session, submit your answer and reasoning, then test the idea on a new variant.</p></div>
+        <Link to="/interview" className="btn btn-outline">Open Interview Lab <Icon name="arrow-right" size={14}/></Link>
+      </section>
     </div>
   );
 }
 
-function CourseCard({c}) {
+function CourseCard({c, catalogue = false}) {
   return (
-    <Link to={"/courses/"+c.id} className="course-card">
+    <Link to={"/courses/"+c.id} className={catalogue ? 'course-card gallery-course' : 'course-card'}>
       <div className="thumb">
         <CourseThumb c={c}/>
-        <div style={{position:'absolute',top:10,left:10}}><CourseBadge badge={c.badge}/></div>
-        <div className="mono mute" style={{position:'absolute',top:10,right:10,fontSize:10,color:'var(--mute)',background:'rgba(6,8,11,.6)',padding:'2px 6px',borderRadius:2}}>{c.level}</div>
+        {!catalogue && <>
+          <div style={{position:'absolute',top:10,left:10}}><CourseBadge badge={c.badge}/></div>
+          <div className="mono mute" style={{position:'absolute',top:10,right:10,fontSize:10,color:'var(--mute)',background:'rgba(6,8,11,.6)',padding:'2px 6px',borderRadius:2}}>{c.level}</div>
+        </>}
       </div>
       <div className="body">
+        {catalogue && <h3>{c.title}</h3>}
+        {catalogue && <div className="gallery-course__access"><CourseBadge badge={c.badge}/><span className="mono mute">{c.level}</span></div>}
         <div className="meta">
           <span>{c.tier}</span>
           <span>·</span>
@@ -1593,7 +1533,7 @@ function CourseCard({c}) {
           <span>·</span>
           <span>{CHAPTER_COUNTS[c.id] ?? c.modules} modules</span>
         </div>
-        <h3>{c.title}</h3>
+        {!catalogue && <h3>{c.title}</h3>}
         <div className="desc">{c.tagline}</div>
         <div className="foot">
           <div className="row" style={{gap:6, flexWrap:'wrap'}}>
@@ -1851,8 +1791,11 @@ function CourseDetailContent({route}) {
     }
   }, [auth, c.id, c.title, selectedModuleIndex]);
 
+  const moduleCount = scriptModel?.modules?.length || 0;
+  const completedCount = [...completedModules].filter(index=>index>=0 && index<moduleCount).length;
+
   return (
-    <div className="container page">
+    <div className="container page research-reader">
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><Link to="/courses">courses</Link><i>›</i><span>{c.title.toLowerCase()}</span></>}
         title={c.title}
@@ -1862,24 +1805,29 @@ function CourseDetailContent({route}) {
           <span className="badge">{c.tier}</span>
           <span className="badge">{c.level}</span>
           <span className="badge">{c.duration}</span>
+          {!locked && progressReady && moduleCount>0 && (
+            <div className="research-reader-progress">
+              <span>{completedCount} of {moduleCount} modules completed</span>
+              <div className="research-reader-progress-track" role="progressbar" aria-label="Modules completed" aria-valuenow={completedCount} aria-valuemin={0} aria-valuemax={moduleCount}>
+                <div data-course-completion="true" style={{width:`${Math.round(completedCount/moduleCount*100)}%`}}/>
+              </div>
+            </div>
+          )}
           {!locked && <button className="btn btn-primary btn-sm" disabled={!progressReady || scriptState.status!=='ready' || !scriptModel?.modules?.length} onClick={()=>openModule(selectedModuleIndex)}>{progressReady ? 'Resume' : 'Restoring…'} <Icon name="play" size={13}/></button>}
         </>}
       />
 
-      {!locked && !previewOnly && <aside className="course-language-note" style={{alignItems:'center',flexWrap:'wrap',gap:16}}><label className="field" style={{minWidth:190}}>Course language<select aria-label="Course language" value={selectedLanguage||''} onChange={event=>changeLanguage(event.target.value)} disabled={!courseLanguages}><option value="" disabled>Checking published versions…</option>{[['en','English'],['fr','Français']].map(([value,label])=><option key={value} value={value} disabled={!courseLanguages?.includes(value)}>{label}{courseLanguages&&!courseLanguages.includes(value)?' · not published':''}</option>)}</select></label><span>{scriptState.status==='ready'?`Reading ${scriptState.language==='en'?'English':'French'} · published course version`:courseLanguages?.length===0?'No full language variant is published here.':'The content language is checked when the version loads.'}</span>{languageError&&<div role="alert">{languageError}<button className="btn btn-outline btn-sm" onClick={()=>setLanguageRetry(value=>value+1)}>Retry versions</button></div>}{selectedLanguage==='fr'&&<Link to="/interview">English interview practice <Icon name="arrow-right" size={13}/></Link>}</aside>}
-      {locked ? <LockPanel required={requiredPlan} what={`The ${c.title} course`}/> : <div className="course-detail-layout">
+      {!locked && !previewOnly && <aside className="course-language-note research-reader-language"><label className="field">Course language<select aria-label="Course language" value={selectedLanguage||''} onChange={event=>changeLanguage(event.target.value)} disabled={!courseLanguages}><option value="" disabled>Checking published versions…</option>{[['en','English'],['fr','Français']].map(([value,label])=><option key={value} value={value} disabled={!courseLanguages?.includes(value)}>{label}{courseLanguages&&!courseLanguages.includes(value)?' · not published':''}</option>)}</select></label><span>{scriptState.status==='ready'?`Reading ${scriptState.language==='en'?'English':'French'} · published course version`:courseLanguages?.length===0?'No full language variant is published here.':'The content language is checked when the version loads.'}</span>{languageError&&<div role="alert">{languageError}<button className="btn btn-outline btn-sm" onClick={()=>setLanguageRetry(value=>value+1)}>Retry versions</button></div>}{selectedLanguage==='fr'&&<Link to="/interview">English interview practice <Icon name="arrow-right" size={13}/></Link>}</aside>}
+      {locked ? <LockPanel required={requiredPlan} what={`The ${c.title} course`}/> : <div className="course-detail-layout research-reader-layout">
         <CourseSidebar
-          c={c}
           scriptModel={scriptModel}
           language={scriptState.language || selectedLanguage || 'en'}
           selectedModuleIndex={selectedModuleIndex}
           completedModules={completedModules}
           onSelectModule={openModule}
-          onOpenScript={()=>setTab('script')}
-          onOpenResources={()=>setTab('resources')}
         />
-        <div ref={contentTopRef} style={{scrollMarginTop:16}}>
-          <div className="tabs-bar">
+        <div className="research-reader-body" ref={contentTopRef}>
+          <div className="tabs-bar research-reader-modes" role="group" aria-label="Course views">
             {[
               ['content','Lesson'],
               ['calc','Calculator'],
@@ -1887,10 +1835,16 @@ function CourseDetailContent({route}) {
               ['resources','References'],
               ['script','Full script'],
             ].map(([k,l])=>(
-              <button key={k} className={"tab-btn "+(tab===k?'on':'')} onClick={()=>setTab(k)}>{l}</button>
+              <button key={k} type="button" className={"tab-btn "+(tab===k?'on':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>
             ))}
           </div>
-          {tab==='content' && <><div lang={scriptState.language || selectedLanguage || 'en'}><CourseContent c={c} scriptState={scriptState} scriptModel={scriptModel} selectedModuleIndex={selectedModuleIndex} onSelectModule={openModule} onOpenScript={()=>setTab('script')}/></div>{previewOnly ? <div className="panel" style={{padding:16,marginTop:16}}><LockPanel required="starter" what="Module completion and the full Black-Scholes course"/></div> : <div className="panel" style={{padding:16,marginTop:16,textAlign:'right'}}><button type="button" className="btn btn-primary" disabled={completionBusy || scriptState.status!=='ready' || !scriptModel?.modules?.length || completedModules.has(selectedModuleIndex)} onClick={completeModule}>{completionBusy ? 'Saving…' : completedModules.has(selectedModuleIndex) ? 'Completion saved' : 'Mark module complete'} <Icon name="check" size={13}/></button></div>}</>}
+          {tab==='content' && <>
+            <div className="research-reader-lesson" lang={scriptState.language || selectedLanguage || 'en'}><CourseContent c={c} scriptState={scriptState} scriptModel={scriptModel} selectedModuleIndex={selectedModuleIndex} onSelectModule={openModule} onOpenScript={()=>setTab('script')}/></div>
+            {previewOnly ? <div className="research-reader-completion"><LockPanel required="starter" what="Module completion and the full Black-Scholes course"/></div> : <div className="research-reader-completion">
+              {moduleCount>0 && selectedModuleIndex>0 && <button type="button" className="btn btn-ghost" onClick={()=>openModule(selectedModuleIndex-1)}>Previous lesson</button>}
+              <button type="button" className="btn btn-primary" disabled={completionBusy || scriptState.status!=='ready' || !moduleCount || completedModules.has(selectedModuleIndex)} onClick={completeModule}>{completionBusy ? 'Saving…' : completedModules.has(selectedModuleIndex) ? 'Completion saved' : 'Mark module complete'} <Icon name="check" size={13}/></button>
+            </div>}
+          </>}
           {tab==='script' && (previewOnly ? <LockPanel required="starter" what="The full Black-Scholes script"/> : <div lang={scriptState.language || 'fr'}><CourseScript c={c} scriptState={scriptState} scriptModel={scriptModel}/></div>)}
           {tab==='calc' && <CourseCalculator c={c}/>}
           {tab==='exercises' && (previewOnly ? <LockPanel required="starter" what="The graded Black-Scholes exercises"/> : <CourseExercises c={c}/>)}
@@ -2137,7 +2091,7 @@ function markdownSection(markdown, heading) {
   return (next === -1 ? rest : rest.slice(0, next)).trim();
 }
 
-function CourseSidebar({c, scriptModel, language='en', selectedModuleIndex = 0, completedModules = new Set(), onSelectModule, onOpenScript, onOpenResources}) {
+function CourseSidebar({scriptModel, language='en', selectedModuleIndex = 0, completedModules = new Set(), onSelectModule}) {
   const [modulesOpen, setModulesOpen] = useState(()=>window.matchMedia('(min-width: 900px)').matches);
   useEffect(()=>{
     const media = window.matchMedia('(min-width: 900px)');
@@ -2153,35 +2107,31 @@ function CourseSidebar({c, scriptModel, language='en', selectedModuleIndex = 0, 
       }))
     : [];
   const unlockedCount = lessons.length;
-  const completedCount = [...completedModules].filter(index=>index>=0 && index<unlockedCount).length;
+  const sharedDeliverable = unlockedCount > 1 && lessons.every(lesson => lesson.d === lessons[0].d)
+    ? lessons[0].d
+    : null;
   return (
-    <div className="course-sidebar">
-      <div className="panel" style={{padding:16, marginBottom:16}}>
-        <div className="label" style={{marginBottom:10}}>Modules completed</div>
-        <div className="row between" style={{marginBottom:6}}>
-          <span className="mono" style={{fontSize:18,fontWeight:700}}>{completedCount}</span>
-          <span className="mono mute" style={{fontSize:11}}>of {unlockedCount}</span>
-        </div>
-        <div style={{height:3,background:'var(--line)',borderRadius:0}}>
-          <div data-course-completion="true" style={{height:'100%',width:`${unlockedCount?Math.round(completedCount/unlockedCount*100):0}%`,background:'var(--red)'}}></div>
-        </div>
-      </div>
+    <aside className="course-sidebar research-reader-rail" aria-label="Course contents">
       <details className="panel course-module-list" open={modulesOpen} onToggle={event=>setModulesOpen(event.currentTarget.open)}>
-        <summary className="label" style={{padding:'14px'}}>Lesson {Math.min(selectedModuleIndex+1,unlockedCount)} of {unlockedCount} · browse modules</summary>
+        <summary className="label">{unlockedCount ? `Contents · Module ${Math.min(selectedModuleIndex+1,unlockedCount)} / ${unlockedCount}` : 'Contents'}</summary>
+        {sharedDeliverable && <p className="research-reader-rail-note">{sharedDeliverable}</p>}
         {lessons.map((l,idx) => {
           const active = idx === selectedModuleIndex;
           return (
-          <button key={`${l.n}-${l.t}`} type="button" className={`course-lesson-item ${active ? 'active' : ''}`} onClick={()=>onSelectModule?.(idx)}>
+          <button key={`${l.n}-${l.t}`} type="button" className={`course-lesson-item ${active ? 'active' : ''}`} aria-current={active?'step':undefined} onClick={()=>{
+            onSelectModule(idx);
+            if (!window.matchMedia('(min-width: 900px)').matches) setModulesOpen(false);
+          }}>
             <span className="mono mute" style={{fontSize:11, minWidth:22}}>{l.n}</span>
             <div style={{flex:1}}>
               <div className="course-lesson-title">{l.t}</div>
-              <div className="mono mute" style={{fontSize:10.5,marginTop:2}}>{l.d}</div>
+              {!sharedDeliverable && <div className="mono mute" style={{fontSize:10.5,marginTop:2}}>{l.d}</div>}
             </div>
             <Icon name={completedModules.has(idx)?'check':active?'play':'circle'} size={12} style={{color: completedModules.has(idx)?'var(--green)':active?'var(--red)':'var(--steel)', marginTop:2}}/>
           </button>
         )})}
       </details>
-    </div>
+    </aside>
   );
 }
 
@@ -2893,18 +2843,18 @@ function CourseModuleReader({c, language='en', module, writtenLesson, formula, u
   const lessonWords = courseWordCount(writtenLesson?.body || '');
 
   return (
-    <div className="panel course-module-reader">
-      <div className="course-module-reader-head">
+    <article className="course-module-reader">
+      <header className="course-module-reader-head">
         <div>
           <div className="section-eyebrow" style={{margin:0}}>// Module {selectedModuleIndex + 1} of {moduleCount}</div>
           <h2 className="mono">{module.title}</h2>
           <p className="text-2">{module.objective || module.situation || (language==='en'?'Read the authored lesson, reproduce its calculation and state the assumptions.':'Lire la leçon, reproduire le calcul et expliciter ses hypothèses.')}</p>
         </div>
         <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-          {lessonWords > 0 && <span className="badge">About {Math.max(3, Math.ceil(lessonWords / 160))} min to read</span>}
+          {lessonWords > 0 && <span className="mono mute research-reader-duration">About {Math.max(3, Math.ceil(lessonWords / 160))} min to read</span>}
           <Link to={courseGeneratorLink(c)} className="btn btn-outline btn-sm">Practise this topic <Icon name="arrow-right" size={13}/></Link>
         </div>
-      </div>
+      </header>
       {!writtenLesson?.body && <div className="course-desk-fields">{fields.map(([label,value,icon])=><DeskField key={label} label={label} value={value} icon={icon}/>)}</div>}
       {writtenLesson?.body && (
         <CourseWrittenLessonExperience
@@ -2924,7 +2874,7 @@ function CourseModuleReader({c, language='en', module, writtenLesson, formula, u
           <LatexMarkdown content={`### ${formula.title}\n$$\n${formula.expression}\n$$\n${formula.usage}`}/>
         </div>
       )}
-    </div>
+    </article>
   );
 }
 
@@ -2947,13 +2897,13 @@ function CourseWrittenLessonExperience({c, language='en', module, writtenLesson,
       {sections.length > 0 && (
         <div className="lesson-section-grid">
           {sections.map((section) => (
-            <div key={section.title} className="lesson-concept-card">
-              <div className="lesson-card-head">
-                <Icon name={section.icon} size={14}/>
-                <span>{section.title}</span>
-              </div>
+            <section key={section.title} className="lesson-concept-card">
+              <h3 className="lesson-card-head">
+                <Icon name={section.icon} size={17} aria-hidden="true"/>
+                {section.title}
+              </h3>
               <LatexMarkdown content={section.content}/>
-            </div>
+            </section>
           ))}
         </div>
       )}
@@ -3680,15 +3630,15 @@ function ToolsIndex() {
   const ent = useEntitlement();
   const filtered = TOOLS.filter(t => cat==='All Tools' || t.cat===cat);
   return (
-    <div className="container page catalogue-page">
+    <div className="container page catalogue-page gallery-catalogue">
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><span>/ tools</span></>}
         title="Quantitative Tools"
         sub="Deterministic calculators with editable inputs, formulas, controls and desk interpretation."
       />
-      <div className="catalogue-start">
-        <div><span className="micro">Start here · no account required</span><h2>Start with a price. Explore what changes it.</h2><p>Use the free Black-Scholes calculator to explore a price, its Greeks and simple scenarios.</p></div>
-        <Link to="/tools/bs-pricer" className="btn btn-outline">Open Black-Scholes <Icon name="arrow-right" size={14}/></Link>
+      <div className="gallery-start">
+        <p>Explore a price, its Greeks and simple scenarios. No account required.</p>
+        <Link to="/tools/bs-pricer" className="btn btn-outline btn-sm">Open Black-Scholes <Icon name="arrow-right" size={14}/></Link>
       </div>
       <div className="tabs-bar" role="group" aria-label="Filter tools by category">
         {cats.map(c=>(
@@ -3697,27 +3647,23 @@ function ToolsIndex() {
           </button>
         ))}
       </div>
-      <div className="grid-3 catalogue-grid">
+      <div className="catalogue-grid gallery-tools">
         {filtered.map(t=>(
-          <Link to={"/tools/"+t.id} key={t.id} className="course-card">
-            <div className="thumb" style={{position:'relative'}}>
+          <Link to={"/tools/"+t.id} key={t.id} className="course-card gallery-tool">
+            <div className="thumb" aria-hidden="true">
               <ToolThumb id={t.id}/>
-              <div style={{position:'absolute',top:10,left:10}}><TierBadge tier={t.tier}/></div>
-              {t.tier!=='free' && !ent.has(t.tier) && <div style={{position:'absolute',inset:0,background:'rgba(10,12,16,.3)',display:'grid',placeItems:'center'}}>
-                <div className="tool-access-note">
-                  <Icon name="lock" size={13} style={{color:'var(--red)'}}/>
-                  <span className="mono" style={{fontSize:11,letterSpacing:'.08em',textTransform:'uppercase'}}>{PLAN_LABEL[t.tier]||t.tier} required</span>
-                </div>
-              </div>}
             </div>
             <div className="body">
               <div className="meta">
                 <span>{t.cat}</span>
                 <span>·</span>
-                <span>{t.tier==='free'||ent.has(t.tier)?'Available':'Locked'}</span>
+                <span>{t.tier==='free'||ent.has(t.tier)?'Available':`${PLAN_LABEL[t.tier] || t.tier} required`}</span>
               </div>
               <h3>{t.name}</h3>
               <div className="desc">{t.desc}</div>
+            </div>
+            <div className="gallery-tool-access">
+              <TierBadge tier={t.tier}/>
               <div className="foot">
                 <span className="mono mute" style={{fontSize:10.5}}>{t.status}</span>
                 <span className="mono" style={{fontSize:11,color: t.tier!=='free'&&!ent.has(t.tier)?'var(--mute)':'var(--red)'}}>{t.tier!=='free'&&!ent.has(t.tier)?'upgrade':'launch ›'}</span>
@@ -3824,11 +3770,11 @@ function PyCodeCell({initial='', label='exercise.py', minHeight=260}) {
   );
 }
 
-function GatedTool({required, name, children}) {
+function GatedTool({required, name, methodology, children}) {
   const ent = useEntitlement();
-  if (ent.isLoading) return <div className="container page"><h1 className="page-title">Loading your tool</h1><p role="status">Checking your account access…</p></div>;
+  if (ent.isLoading) return <div className="container page"><h1 className="page-title">Loading your tool</h1><p role="status">Checking your account access…</p>{methodology}</div>;
   if (ent.has(required)) return children;
-  return <div className="container page"><ToolHead slug={name.toLowerCase()} name={name} sub="Premium tool."/><LockPanel required={required} what={`The ${name}`}/></div>;
+  return <div className="container page"><ToolHead slug={name.toLowerCase()} name={name} sub="Premium tool."/><LockPanel required={required} what={`The ${name}`}/>{methodology}</div>;
 }
 function ToolDetailPage({id}) {
   const tool = TOOLS.find(t=>t.id===id);
@@ -3844,12 +3790,12 @@ function ToolDetailPage({id}) {
     curve: <React.Suspense fallback={<div className="container page"><div className="panel" style={{padding:28}}><span className="mono mute">Loading deterministic curve engine…</span></div></div>}><YieldCurveBuilderTool/></React.Suspense>,
     volsurface: <React.Suspense fallback={<div className="container page"><div className="panel" style={{padding:28}}><span className="mono mute">Loading deterministic volatility-surface engine…</span></div></div>}><VolSurfaceLabTool/></React.Suspense>,
   };
-  const content = renderers[id] || renderers['bs-pricer'];
-  const contract = <div className="container page tool-contract-wrap" style={{paddingBottom:0}}>{id==='bs-pricer' ? <details className="tool-contract-disclosure"><summary>Conventions &amp; engine details</summary><ToolContractPanel tool={tool}/></details> : <ToolContractPanel tool={tool}/>}</div>;
+  const methodology = <details className="tool-contract-disclosure"><summary>Conventions &amp; engine details</summary><ToolContractPanel tool={tool}/></details>;
+  const content = <ToolWorkspaceContext.Provider value={methodology}>{renderers[id]}</ToolWorkspaceContext.Provider>;
   if (tool.tier !== 'free') {
-    return <><>{contract}</><GatedTool required={tool.tier} name={tool.name}>{content}</GatedTool></>;
+    return <GatedTool required={tool.tier} name={tool.name} methodology={methodology}>{content}</GatedTool>;
   }
-  return <><>{contract}</>{content}</>;
+  return content;
 }
 
 function ToolNotFound() {
@@ -3872,8 +3818,15 @@ function TradingLabPage({route}) {
     ['strategies','Strategies'],
     ['performance','Simulation comparison'],
   ];
+  const viewContext = {
+    exercises: ['GUIDED PRACTICE', 'Work through a trading task.', 'Open a canonical exercise with its inputs, correction and self-review.'],
+    backtest: ['HISTORICAL RESEARCH · PRO', 'Test the engine, then challenge the result.', 'The ensemble backtest and the strategy-specific out-of-sample test are separate executions.'],
+    scenarios: ['SYNTHETIC SCENARIOS', 'Compare the same position under different assumptions.', 'Read the common contract first, then compare the six fixed-seed scenarios.'],
+    strategies: ['STRATEGY LIBRARY', 'Read the payoff. Build the position.', 'Each strategy opens the payoff builder with its existing preset.'],
+    performance: ['PEDAGOGICAL SIMULATION', 'Compare distributions under declared assumptions.', 'These are hypothetical teaching outcomes, separate from historical backtests.'],
+  }[sub];
   return (
-    <div className="container page">
+    <div className="container page advanced-desk lab-desk">
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><span>/ trading lab</span></>}
         title="Trading Lab"
@@ -3882,11 +3835,12 @@ function TradingLabPage({route}) {
           <span className="badge badge-blue">STUDENT LAB</span>
         </>}
       />
-      <div className="tabs-bar">
+      <nav className="tabs-bar lab-navigation" aria-label="Trading Lab workspaces">
         {tabs.map(([k,l])=>(
-          <Link key={k} to={"/lab/"+k} className={"tab-btn "+(sub===k?'on':'')}>{l}</Link>
+          <Link key={k} to={"/lab/"+k} aria-current={sub===k?'page':undefined} className={"tab-btn "+(sub===k?'on':'')}>{l}</Link>
         ))}
-      </div>
+      </nav>
+      {viewContext && <div className="lab-workspace-heading"><div><span className="label">{viewContext[0]}</span><h2>{viewContext[1]}</h2></div><p className="mute">{viewContext[2]}</p></div>}
       {sub==='backtest' && <GatedPage required="pro" what="The real-engine Backtest workspace" embedded><BacktestPanel/></GatedPage>}
       {sub==='scenarios' && <ScenariosPanel/>}
       {sub==='strategies' && <StrategiesPanel/>}
@@ -4014,10 +3968,10 @@ function BacktestPanel() {
   const toneColor = (t) => t === 'ok' ? '#19C37D' : t === 'bad' ? '#FF2E45' : '#7C8493';
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 14 }}>
+    <div className="lab-backtest-grid" style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 14 }}>
       {/* config */}
-      <div className="col" style={{ gap: 14, alignSelf: 'start' }}>
-        <div className="panel" style={{ padding: 18 }}>
+      <div className="col lab-backtest-inputs" style={{ gap: 14, alignSelf: 'start' }}>
+        <div className="panel lab-backtest-config" style={{ padding: 18 }}>
           <div className="row between" style={{ marginBottom: 14 }}>
             <div className="label">Configuration</div>
             <span className={'badge ' + (metaErr ? 'badge-red' : (meta?.available ? 'badge-green' : ''))}>
@@ -4035,16 +3989,6 @@ function BacktestPanel() {
             </select>
           </div>
 
-          <div className="field" style={{ marginBottom: 6 }}>
-            <span className="mono mute" style={{ fontSize: 11, letterSpacing: '.08em' }}>Stratégie (walk-forward OOS)</span>
-            <select aria-label="Backtest strategy" value={strategy} onChange={(e) => setStrategy(e.target.value)}>
-              {STRATEGY_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-          </div>
-          <div className="mute" style={{ fontSize: 11, marginBottom: 12 }}>
-            {STRATEGY_CHOICES.find((s) => s[0] === strategy)?.[2]}
-          </div>
-
           <div className="field" style={{ marginBottom: 12 }}>
             <span className="mono mute" style={{ fontSize: 11, letterSpacing: '.08em' }}>Capital</span>
             <input aria-label="Backtest starting capital (USD)" type="number" min="1" value={capital} onChange={(e) => setCapital(Number(e.target.value) || 0)} />
@@ -4060,6 +4004,17 @@ function BacktestPanel() {
           <button className="btn btn-primary btn-sm" disabled={loading || !engineReady} onClick={runBacktest} style={{ width: '100%', justifyContent: 'center', marginTop: 4 }}>
             <Icon name="play" size={13} /> {loading ? 'Backtest en cours…' : 'Run backtest'}
           </button>
+          <div className="lab-oos-settings">
+          <p className="mute">Run backtest uses the engine ensemble. The strategy below applies only to the out-of-sample test.</p>
+          <div className="field" style={{ marginBottom: 6 }}>
+            <span className="mono mute" style={{ fontSize: 11, letterSpacing: '.08em' }}>Stratégie (walk-forward OOS)</span>
+            <select aria-label="Backtest strategy" value={strategy} onChange={(e) => setStrategy(e.target.value)}>
+              {STRATEGY_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </div>
+          <div className="mute" style={{ fontSize: 11, marginBottom: 12 }}>
+            {STRATEGY_CHOICES.find((s) => s[0] === strategy)?.[2]}
+          </div>
           <button className="btn btn-outline btn-sm" disabled={wfLoading || !engineReady} onClick={runWalkforward} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
             <Icon name="activity" size={13} /> {wfLoading ? 'Walk-forward…' : 'Walk-forward (out-of-sample)'}
           </button>
@@ -4068,35 +4023,13 @@ function BacktestPanel() {
               Le backtest in-sample exécute le routeur/ensemble complet du moteur. La stratégie « {STRATEGY_CHOICES.find((s) => s[0] === strategy)?.[1]} » est isolée dans le walk-forward OOS.
             </div>
           )}
+          </div>
         </div>
 
-        {/* metrics panel */}
-        <div className="panel" style={{ padding: 14 }}>
-          <div className="label" style={{ marginBottom: 10 }}>Métriques {res ? '(réelles)' : ''}</div>
-          {res ? (
-            <table className="data" style={{ border: 'none' }}>
-              <tbody>
-                <tr><td className="symbol">Return</td><td className={'num ' + ((m.return_pct ?? 0) >= 0 ? 'green' : 'red')}>{stratPct(m.return_pct)}</td></tr>
-                <tr><td className="symbol">Sharpe</td><td className="num">{stratNum(m.sharpe)}</td></tr>
-                <tr><td className="symbol">Sortino</td><td className="num">{stratNum(m.sortino)}</td></tr>
-                <tr><td className="symbol">Max DD</td><td className="num red">{stratPct(m.max_drawdown_pct != null ? -Math.abs(m.max_drawdown_pct) : null)}</td></tr>
-                <tr><td className="symbol">Profit factor</td><td className="num">{stratNum(m.profit_factor)}</td></tr>
-                <tr><td className="symbol">Hit ratio</td><td className="num">{m.hit_ratio != null ? `${(m.hit_ratio * 100).toFixed(1)}%` : '—'}</td></tr>
-                <tr><td className="symbol">Calmar</td><td className="num">{stratNum(m.calmar)}</td></tr>
-                <tr><td className="symbol">PSR</td><td className="num">{stratNum(m.psr, 3)}</td></tr>
-                <tr><td className="symbol"># Trades</td><td className="num">{stratNum(m.trades, 0)}</td></tr>
-              </tbody>
-            </table>
-          ) : (
-            <div className="mute" style={{ fontSize: 12 }}>
-              {loading ? 'Computing the historical backtest…' : !engineReady ? 'No new run is available. Metrics appear only after a completed calculation.' : 'Run a backtest to see the computed metrics.'}
-            </div>
-          )}
-        </div>
       </div>
 
       {/* charts + verdict + trades */}
-      <div className="col" style={{ gap: 14 }}>
+      <div className="col lab-backtest-results" style={{ gap: 14 }}>
         {(metaErr || (meta && !engineReady)) && (
           <div className="panel" role="status" style={{padding:18}}>
             <h2 className="mono" style={{fontSize:17,margin:'0 0 10px'}}>Historical research is unavailable</h2>
@@ -4105,6 +4038,15 @@ function BacktestPanel() {
           </div>
         )}
 
+        <section className="panel lab-backtest-metrics" style={{ padding: 18 }}>
+          <div className="label" style={{ marginBottom: 14 }}>Métriques {res ? '(réelles)' : ''}</div>
+          {res ? <dl className="lab-metric-strip">{[
+            ['Return',stratPct(m.return_pct)],['Sharpe',stratNum(m.sharpe)],['Sortino',stratNum(m.sortino)],
+            ['Max DD',stratPct(m.max_drawdown_pct != null ? -Math.abs(m.max_drawdown_pct) : null)],
+            ['Profit factor',stratNum(m.profit_factor)],['Hit ratio',m.hit_ratio != null ? `${(m.hit_ratio * 100).toFixed(1)}%` : '—'],
+            ['Calmar',stratNum(m.calmar)],['PSR',stratNum(m.psr,3)],['# Trades',stratNum(m.trades,0)],
+          ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl> : <p className="mute" style={{fontSize:12,margin:0}}>{loading ? 'Computing the historical backtest…' : !engineReady ? 'No new run is available. Metrics appear only after a completed calculation.' : 'Run a backtest to see the computed metrics.'}</p>}
+        </section>
         {err && <div className="panel" style={{ padding: 14, borderColor: '#FF2E45' }}><span className="mono" style={{ color: '#FF2E45', fontSize: 12 }}>Backtest échoué : {err}</span></div>}
 
         <ChartFrame
@@ -4215,9 +4157,8 @@ function ScenariosPanel() {
     {n:'Negative physical drift', d:'Drift -5% · σ=20%', mu:-0.05, sigma:0.20, seed:66},
   ];
   const rows=useMemo(()=>presets.map(p=>({...p, ...scenarioMC(p)})),[]);
-  return (
-    <div className="col" style={{gap:14}}>
-      <div className="grid-3">
+  const detailedScenarios = (
+      <div className="grid-3 lab-scenario-cards">
         {rows.map(p=>(
           <div key={p.n} className="panel" style={{padding:18}}>
             <div className="row between">
@@ -4236,13 +4177,16 @@ function ScenariosPanel() {
           </div>
         ))}
       </div>
-      <div className="panel">
+  );
+  return (
+    <div className="col lab-scenarios" style={{gap:14}}>
+      <section className="panel lab-scenario-comparison">
         <div className="row between" style={{padding:'12px 16px',borderBottom:'1px solid var(--line)'}}>
           <div className="label">Scenario comparison · Short Strangle (Kc 105 / Kp 95)</div>
           <span className="badge">6 synthetic scenarios · 2000 deterministic paths each</span>
         </div>
         <div className="mute" style={{fontSize:11,padding:'10px 16px 14px',borderBottom:'1px solid var(--line)'}}>Synthetic teaching scenarios under P · 30/252-year horizon · spot 100, short put 95 / short call 105, multiplier 400. Entry premiums use BSM with r=2%, q=0 and IV=18%. Mean/SD is a non-annualised sample ratio, not a historical Sharpe. No transaction costs, hedging or observed market data. Cash amounts in USD; no premium financing.</div>
-        <table className="data">
+        <div className="lab-financial-table" role="region" aria-label="Synthetic scenario comparison" tabIndex={0}><table className="data">
           <thead><tr><th>Scenario</th><th className="num">E[P&L]</th><th className="num">Annual drift</th><th className="num">Vol of P&L</th><th className="num">Mean / SD</th><th className="num">Worst sample</th></tr></thead>
           <tbody>
             {rows.map(p=>(
@@ -4256,8 +4200,9 @@ function ScenariosPanel() {
               </tr>
             ))}
           </tbody>
-        </table>
-      </div>
+        </table></div>
+      </section>
+      <details className="lab-scenario-details"><summary>Scenario-by-scenario assumptions and readouts <span className="mute">6 fixed-seed scenarios</span></summary>{detailedScenarios}</details>
     </div>
   );
 }
@@ -4273,9 +4218,9 @@ function StrategiesPanel() {
     {n:'Short Strangle', vol:'High', view:'Neutral', max:'Unlimited risk', cost:'Credit'},
   ];
   return (
-    <div className="grid-3">
+    <div className="grid-3 lab-strategy-grid">
       {templates.map(t=>(
-        <div key={t.n} className="panel" style={{padding:18}}>
+        <div key={t.n} className="panel lab-strategy" style={{padding:18}}>
           <div className="row between" style={{marginBottom:12}}>
             <div className="mono" style={{fontWeight:700,fontSize:14}}>{t.n}</div>
             <span className={"badge "+(t.cost==='Credit'?'badge-green':'badge')}>{t.cost}</span>
@@ -4307,7 +4252,7 @@ function PerformancePanel() {
     {n:'Positive drift',mu:0.08,sigma:0.10,seed:404},
     {n:'Lower drift',mu:0.03,sigma:0.12,seed:505},
   ].map(parameters=>({...parameters,...scenarioMC(parameters)})),[]);
-  return <SimulationComparison rows={rows}/>;
+  return <div className="lab-simulation"><SimulationComparison rows={rows}/></div>;
 }
 
 function TradingExercisesPanel() {
@@ -4319,7 +4264,7 @@ function TradingExercisesPanel() {
     .map((id) => EXERCISES.find((exercise) => exercise.id === id))
     .filter(Boolean);
   return (
-    <div className="grid-3">
+    <div className="grid-3 lab-exercise-grid">
       {exs.map(e=>(
         <Link key={e.id} to={`/exercises/${e.id}`} className="panel" style={{padding:18,display:'block',textDecoration:'none'}}>
           <div className="row between" style={{marginBottom:12}}>
@@ -4406,6 +4351,9 @@ function ExercisesIndex({route}) {
     notify(exercise.metadata?.persistence === 'account' ? 'Exercise created and saved to your account library.' : 'Offline reference example opened on this device.');
     nav(`/exercises/${exercise.id}`);
   };
+  const generator = <section id="exercise-generator" className="practice-library__generator" aria-label="Generate an exercise">
+    <ExerciseGeneratorPanel key={retryId || route.query || 'new'} initialRequest={retryRequest} onGenerated={onGenerated}/>
+  </section>;
   return (
     <div className="container page">
       <PageHead
@@ -4414,26 +4362,32 @@ function ExercisesIndex({route}) {
         sub="Desk-first practice. Generate, solve and review exercises grounded in the local finance knowledge base."
         right={<>
           <input aria-label="Search exercises" value={query} onChange={(event)=>setQuery(event.target.value)} placeholder="Search exercises…" style={{background:'#0A0C10',border:'1px solid var(--line-2)',padding:'8px 10px',borderRadius:3,color:'var(--text)',fontFamily:"'JetBrains Mono',monospace",fontSize:12,width:220}}/>
+          <a href="#exercise-generator" className="btn btn-outline btn-sm">Generate exercise</a>
           <Link to="/practice" className="btn btn-outline btn-sm">Practice Hub <Icon name="arrow-right" size={13}/></Link>
         </>}
       />
       {contextCourse && <div className="course-language-note"><span>Practice context: {contextCourse.title} · {retryRequest?.difficulty || 'intermediate'}</span><Link to={`/courses/${contextCourse.id}`}>Back to course</Link></div>}
-      <ExerciseGeneratorPanel key={retryId || route.query || 'new'} initialRequest={retryRequest} onGenerated={onGenerated}/>
+      <div className={`practice-library${retryRequest ? '' : ' practice-library--browse'}`}>
+      {retryRequest && generator}
+      <section aria-label="Exercise library">
       {libraryError && <ServiceUnavailable title="Your account library is temporarily unavailable. Cached cases remain accessible." onRetry={()=>setLibraryRevision(value=>value+1)}/>}
-      <ExerciseLibraryStats exercises={allExercises} generatedCount={generated.length}/>
-      {hasMore && <button className="btn btn-outline" disabled={loadingMore} onClick={loadMore}>{loadingMore?'Loading…':'Load more saved exercises'}</button>}
-      <div className="tabs-bar">
+      <div className="tabs-bar practice-library__filters" role="group" aria-label="Filter exercises">
         {cats.map(c=>(
-          <button key={c} className={"tab-btn "+(cat===c?'on':'')} onClick={()=>setCat(c)}>{c}</button>
+          <button key={c} aria-pressed={cat===c} className={"tab-btn "+(cat===c?'on':'')} onClick={()=>setCat(c)}>{c}</button>
         ))}
       </div>
+      <ExerciseLibraryStats exercises={allExercises} generatedCount={generated.length}/>
+      {hasMore && <button className="btn btn-outline" disabled={loadingMore} onClick={loadMore}>{loadingMore?'Loading…':'Load more saved exercises'}</button>}
       {filtered.length ? (
-        <div className="grid-3">
+        <div className="grid-2">
           {filtered.map(e=><ExerciseCard key={e.id} e={e}/>)}
         </div>
       ) : (
         <div className="panel" style={{padding:28,textAlign:'center'}}><span className="mono mute">No exercise found.</span></div>
       )}
+      </section>
+      {!retryRequest && generator}
+      </div>
     </div>
   );
 }
@@ -4650,17 +4604,17 @@ function StaticExerciseDetail({ex:original}) {
           <button className="btn btn-primary btn-sm" onClick={()=>setTab('code')}><Icon name="play" size={13}/> Open Python editor</button>
         </>}
       />
-      <div className="tabs-bar">
+      <div className="tabs-bar" role="group" aria-label="Exercise views">
         {[['attempt','My attempt'],['problem','Problem'],['code','Code'],['output','Reference output'],['solution','Solution']].map(([k,l])=>(
-          <button key={k} className={"tab-btn "+(tab===k?'on':'')} onClick={()=>setTab(k)}>{l}</button>
+          <button key={k} aria-pressed={tab === k} className={"tab-btn "+(tab===k?'on':'')} onClick={()=>setTab(k)}>{l}</button>
         ))}
       </div>
 
       {referenceError&&<p className="form-notice error" role="alert">{referenceError}</p>}
       <div className="exercise-detail-grid">
         <div className="col" style={{gap:14}}>
-          {tab==='attempt'&&<React.Suspense fallback={<p role="status">Loading written practice…</p>}><ExerciseAttemptPanel key={ex.id} exerciseId={ex.id} onReference={()=>setTab('solution')}/></React.Suspense>}
-          {tab!=='attempt'&&currentReference&&<React.Suspense fallback={<p role="status">Loading computed reference…</p>}><PracticeReferencePanel reference={currentReference}/></React.Suspense>}
+          <div hidden={tab !== 'attempt'}><React.Suspense fallback={<p role="status">Loading written practice…</p>}><ExerciseAttemptPanel key={ex.id} exerciseId={ex.id} onReference={()=>setTab('solution')}/></React.Suspense></div>
+          {(tab === 'output' || tab === 'solution') && currentReference && <React.Suspense fallback={<p role="status">Loading computed reference…</p>}><PracticeReferencePanel reference={currentReference}/></React.Suspense>}
           {tab==='problem' && (
             <>
               <div className="panel exercise-readable-panel">
@@ -4686,13 +4640,11 @@ function StaticExerciseDetail({ex:original}) {
               </div>
               <div className="panel exercise-readable-panel">
                 <div className="label" style={{marginBottom:14}}>Reference output</div>
-                <details><summary>Original teaching illustration</summary><p className="mute">This conceptual illustration is separate from the executable reference above.</p><ExerciseReferenceChart ex={ex}/></details>
+                <details><summary>Original teaching illustration</summary><p className="mute">The computed result is available in Reference output.</p><ExerciseReferenceChart ex={ex}/></details>
               </div>
             </>
           )}
-          {tab==='code' && (
-            <PyCodeCell initial={ex.starterCode || '# Write your solution here\nprint("hello desk")'} label="exercise.py"/>
-          )}
+          <div hidden={tab !== 'code'}><PyCodeCell key={ex.id} initial={ex.starterCode || '# Write your solution here\nprint("hello desk")'} label="exercise.py"/></div>
           {tab==='output' && (
             <div className="panel exercise-readable-panel">
               <div className="label" style={{marginBottom:10}}>Reference output · hypothetical teaching case</div><p className="text-2">This is the worked reference, not the result of your current code. Run your code in the editor to see its output.</p>
@@ -5060,9 +5012,8 @@ function BlogIndex() {
   if (loadError) return <div className="container page"><PageHead title="The Pricing Letter" sub="Essays on pricing, risk and quantitative finance."/><ServiceUnavailable title="Articles could not be loaded" onRetry={loadPosts}/></div>;
   if (posts===null) return <div className="container page"><PageHead title="The Pricing Letter"/><p role="status">Loading articles…</p></div>;
   if (all.length===0) return <div className="container page"><PageHead title="The Pricing Letter" sub="Essays on pricing, risk and quantitative finance."/><div className="panel service-state"><h2>No articles published yet</h2><p>Work on a pricing interview case while the editorial library is being prepared.</p><Link className="btn btn-outline" to="/interview">Start interview practice</Link></div></div>;
-  if (!matches.length) return <div className="container page"><PageHead title="The Pricing Letter"/><label className="field">Search articles<input type="search" value={query} onChange={(event)=>setQuery(event.target.value)}/></label><div className="panel service-state"><h2>No articles match this search</h2><button type="button" className="btn btn-outline" onClick={()=>{setQuery('');setTag('All');}}>Clear filters</button></div></div>;
-  const featured = matches[0];
-  const cards = matches.filter((post) => post.id !== featured.id);
+  const featured = tag === 'All' && !normalizedQuery ? all[0] : null;
+  const cards = matches.filter(post => post.id !== featured?.id);
   return (
     <div className="container page">
       <PageHead
@@ -5076,12 +5027,12 @@ function BlogIndex() {
       />
       <div className="row" style={{gap:8,marginBottom:24,flexWrap:'wrap'}}>
         {categories.map((t)=>(
-          <button key={t} className="badge" onClick={()=>setTag(t)} style={tag===t?{color:'var(--red)',borderColor:'var(--red)'}:{}}>{t}</button>
+          <button key={t} className="badge" aria-pressed={tag === t} onClick={()=>setTag(t)} style={tag===t?{color:'var(--red)',borderColor:'var(--red)'}:{}}>{t}</button>
         ))}
       </div>
-      {!matches.length && <div className="panel" style={{padding:18,marginBottom:18}}><span className="mono mute">No post matches this search. Showing the latest issue.</span></div>}
-      <Link to={"/blog/"+featured.id} className="panel" style={{padding:0, display:'grid', gridTemplateColumns:'1.4fr 1fr',marginBottom:24}}>
-        <div style={{padding:'36px 36px'}}>
+      {!matches.length && <div className="service-state" role="status"><h2>No articles match this search</h2><button type="button" className="btn btn-outline" onClick={()=>{setQuery('');setTag('All');}}>Clear filters</button></div>}
+      {featured && <Link to={"/blog/"+featured.id} className="research-editorial-feature">
+        <div className="research-editorial-feature__copy">
           <div className="row" style={{gap:10,marginBottom:14}}>
             <span className="badge badge-red">FEATURED</span>
             <span className="badge">{featured.tag}</span>
@@ -5094,7 +5045,7 @@ function BlogIndex() {
             <span className="mono mute" style={{fontSize:11}}>read full article ›</span>
           </div>
         </div>
-        <div style={{background:'#06080B',borderLeft:'1px solid var(--line)',display:'grid',placeItems:'center', minHeight:280}}>
+        <div className="research-editorial-feature__visual" aria-hidden="true">
           <svg viewBox="0 0 280 200" width="80%" height="80%">
             <path d="M 10,150 Q 90,30 170,90 T 270,40" fill="none" stroke="#FF2E45" strokeWidth="2"/>
             <path d="M 10,150 Q 90,30 170,90 T 270,40 L 270 180 L 10 180 Z" fill="#FF2E45" opacity="0.08"/>
@@ -5102,7 +5053,7 @@ function BlogIndex() {
             <text x="14" y="20" fill="#7C8493" fontSize="9" fontFamily="JetBrains Mono">σ vs K</text>
           </svg>
         </div>
-      </Link>
+      </Link>}
       <div className="grid-3">
         {cards.map(p=>(
           <Link to={"/blog/"+p.id} key={p.id} className="panel" style={{padding:0}}>
@@ -5236,7 +5187,7 @@ function AccountPage() {
   if (!auth.isAuthenticated) return <div className="container page"><h1 className="page-title">Account & access</h1><p className="page-sub">Sign in to view your account and saved learning activity.</p><Link className="btn btn-primary" to="/auth/login">Sign in</Link></div>;
   return <div className="container page">
     <PageHead crumb={<><Link to="/">/ home</Link><i>›</i><span>/ account</span></>} title="Account & access" sub="Your identity, current access and routes to your saved work."/>
-    <div className="grid-2"><section className="panel" style={{padding:24}}><h2 style={{fontSize:20}}>Account</h2><dl className="account-details"><dt>Email</dt><dd>{auth.user?.email || 'Not supplied'}</dd><dt>Access tier</dt><dd>{PLAN_LABEL[auth.plan] || auth.plan || 'Free'}</dd><dt>Role</dt><dd>{auth.isAdmin() ? 'Administrator' : 'Learner'}</dd></dl><button className="btn btn-outline btn-sm" onClick={refresh} disabled={busy}>{busy ? 'Checking access…' : 'Refresh access'}</button>{message && <p role="status" className="mute" style={{fontSize:12}}>{message}</p>}<p className="mute" style={{fontSize:12,lineHeight:1.6}}>Access is checked against the service. A test or pilot entitlement is not evidence of a purchase.</p></section>
+    <div className="grid-2 research-account"><section className="panel" style={{padding:24}}><h2 style={{fontSize:20}}>Account</h2><dl className="account-details"><dt>Email</dt><dd>{auth.user?.email || 'Not supplied'}</dd><dt>Access tier</dt><dd>{PLAN_LABEL[auth.plan] || auth.plan || 'Free'}</dd><dt>Role</dt><dd>{auth.isAdmin() ? 'Administrator' : 'Learner'}</dd></dl><button className="btn btn-outline btn-sm" onClick={refresh} disabled={busy}>{busy ? 'Checking access…' : 'Refresh access'}</button>{message && <p role="status" className="mute" style={{fontSize:12}}>{message}</p>}<p className="mute" style={{fontSize:12,lineHeight:1.6}}>Access is checked against the service. A test or pilot entitlement is not evidence of a purchase.</p></section>
     <section className="panel" style={{padding:24}}><h2 style={{fontSize:20}}>Your work and support</h2><div className="col" style={{gap:12}}><Link to="/interview">Resume interview preparation →</Link><Link to="/dashboard">View saved learning activity →</Link><Link to="/exercises">Open your exercise library →</Link><Link to="/auth/reset-password">Change your password →</Link><Link to="/pricing">Plans and current availability →</Link><Link to="/contact">Contact & support →</Link><Link to="/privacy">Privacy and data requests →</Link></div></section></div>
     <button className="btn btn-ghost" style={{marginTop:20}} onClick={async()=>{await auth.signOut();nav('/');}}>Sign out</button>
   </div>;
@@ -5265,24 +5216,23 @@ function DashboardPage() {
       <div className="panel" style={{padding:28,textAlign:'center'}}><div className="mono" style={{fontWeight:600}}>Log in to see your dashboard.</div><Link to="/auth/login" className="btn btn-primary" style={{marginTop:16}}>Log in</Link></div></div>
   );
   return (
-    <div className="container page">
+    <div className="container page research-dashboard" data-dashboard-view={tab}>
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><span>/ dashboard</span></>}
-        title="Dashboard"
-        sub="Your learning desk · progress, achievements, recent activity."
+        title="Your learning desk"
+        sub="Resume a course, an interview case or a saved practice session."
         right={<>
-          <span className="badge"><span className="dot dot-green"></span>{plan}</span>
-          <Link to="/interview" className="btn btn-primary btn-sm">Continue interview practice <Icon name="arrow-right" size={13}/></Link>
+          <span className="badge"><span className="dot dot-green"></span>{plan} access</span>
         </>}
       />
-      <div className="tabs-bar">
+      <div className="tabs-bar research-dashboard-modes" role="group" aria-label="Dashboard views">
         {[['overview','Overview'],['progress','Progress'],['quizzes','Quizzes'],['achievements','Achievements']].map(([k,l])=>(
-          <button key={k} className={"tab-btn "+(tab===k?'on':'')} onClick={()=>setTab(k)}>{l}</button>
+          <button key={k} type="button" className={"tab-btn "+(tab===k?'on':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>
         ))}
       </div>
       {loadError && <ServiceUnavailable title="Your progress could not be loaded" onRetry={()=>setReload(value=>value+1)}/>}
       {prog===null && !loadError && <div className="panel mute" style={{padding:24}} role="status">Loading your activity…</div>}
-      {prog!==null && tab==='overview' && <DashOverview prog={prog}/>}
+      {prog!==null && tab==='overview' && <DashOverview prog={prog} onOpenProgress={()=>setTab('progress')}/>}
       {prog!==null && tab==='progress' && <DashProgress prog={prog}/>}
       {prog!==null && tab==='quizzes' && <DashQuizzes prog={prog}/>}
       {prog!==null && tab==='achievements' && <DashAchievements prog={prog}/>}
@@ -5290,90 +5240,121 @@ function DashboardPage() {
   );
 }
 function EmptyDash({what}) {
-  return <div className="panel" style={{padding:28,textAlign:'center'}}>
+  return <div className="research-dashboard-empty">
     <div className="mono" style={{fontWeight:600}}>Nothing here yet.</div>
     <div className="mute" style={{fontSize:13,marginTop:8}}>{what} Saved completions and submitted activities appear here. Viewing a lesson alone does not count as completion.</div>
   </div>;
 }
-function DashOverview({prog}) {
+function DashOverview({prog, onOpenProgress}) {
   const interview = interviewProgressView(prog);
   const learning = learningProgressView(prog);
   const courses = prog.courses || [];
   const quizzes = prog.quizzes || [];
   const exercises = prog.exercises || [];
+  const availableCourses = courses.filter(item=>COURSES.some(course=>course.id===item.course));
   const lessonsDone = courses.reduce((s,c)=>s+c.lessons_done,0);
   const quizzesPassed = quizzes.filter(q=>(q.score||0)>=50).length;
-  if (!(prog.events>0) && !interview?.hasActivity && !learning?.hasActivity) return <><InterviewActivity interview={interview}/><LearningActivity learning={learning}/><EmptyDash what={learning?.hasStarted?'No answers submitted yet. Your started practice can be resumed above.':'No submitted learning activity yet.'}/></>;
+  const savedPosition = (Array.isArray(prog.course_positions) ? prog.course_positions : [])
+    .filter(position=>Number.isInteger(position?.module_index) && position.module_index>=0 && COURSES.some(item=>item.id===position.course))
+    .sort((left,right)=>(right.updated_at||0)-(left.updated_at||0))[0];
+  const lastCourse = COURSES.find(item=>item.id===(savedPosition?.course || availableCourses[0]?.course));
+  const practiceIsPrimary = !lastCourse && Boolean(learning?.exerciseResume || learning?.survivalResume);
+  const interviewIsPrimary = !lastCourse && !practiceIsPrimary && Boolean(interview?.hasResume);
+  const hasActivity = prog.events>0 || interview?.hasActivity || learning?.hasActivity;
   return (
     <>
-      <InterviewActivity interview={interview}/>
-      <LearningActivity learning={learning}/>
-      <h2 style={{fontSize:18,margin:'24px 0 8px'}}>Courses & practice</h2>
-      <p className="mute" style={{fontSize:12,lineHeight:1.6,marginBottom:14}}>These counts cover the course and practice event record. Your Interview Lab checks, written attempts and timed-question records remain separate above.</p>
-      <div className="grid-4">
-        <Stat label="Lessons done" value={String(lessonsDone)} sub={`${courses.length} courses`}/>
-        <Stat label="Course & practice activity" value={String(prog.events||0)} sub={`${prog.active_days||0} days in this record`}/>
-        <Stat label="Quizzes passed" value={`${quizzesPassed} / ${quizzes.length}`} sub={quizzes.length?`${Math.round(100*quizzesPassed/quizzes.length)}%`:'—'}/>
-        <Stat label="Recorded average" value={prog.avg_score!=null?String(prog.avg_score):'—'} sub="scored practice entries"/>
-      </div>
-      <div style={{display:'grid',gridTemplateColumns:'1.4fr 1fr',gap:14,marginTop:18}}>
-        <div className="panel">
-          <div className="row between" style={{padding:'12px 16px',borderBottom:'1px solid var(--line)'}}>
-            <div className="label">Continue learning</div>
-            <Link to="/courses" className="btn btn-ghost btn-sm">All courses ›</Link>
+      <div className="research-dashboard-grid">
+        <section className="research-dashboard-continue" aria-labelledby="dashboard-continue-heading">
+          <h2 id="dashboard-continue-heading">Continue your work</h2>
+          {lastCourse ? <>
+            <p className="research-dashboard-context">{lastCourse.title}</p>
+            <p className="mute">{savedPosition ? `Your account has a reading position at module ${savedPosition.module_index+1}.` : 'This course has recorded completions on your account.'}</p>
+            <Link to={`/courses/${lastCourse.id}`} className="btn btn-primary">Resume course <Icon name="arrow-right" size={16}/></Link>
+          </> : practiceIsPrimary ? <LearningActivity learning={learning}/> : interviewIsPrimary ? <>
+            <InterviewActivity interview={interview}/>
+            <Link to="/interview" className="research-dashboard-text-action">View interview preparation path <Icon name="arrow-right" size={13}/></Link>
+          </> : <>
+            <p className="mute">No work is ready to resume. Choose a course to start.</p>
+            <Link to="/courses" className="btn btn-primary">Browse courses <Icon name="arrow-right" size={16}/></Link>
+          </>}
+        </section>
+        {!practiceIsPrimary && <div className="research-dashboard-saved">
+          {learning?.hasStarted || learning?.hasActivity ? <LearningActivity learning={learning}/> : <section aria-labelledby="dashboard-saved-heading">
+            <h2 id="dashboard-saved-heading">Your saved work</h2>
+            <p className="mute">Saved exercise attempts and timed practice appear here when you start recording work.</p>
+            <Link to="/exercises" className="btn btn-outline">Open exercise library <Icon name="arrow-right" size={14}/></Link>
+          </section>}
+        </div>}
+        {!interviewIsPrimary && <div className="research-dashboard-interviews">
+          {interview ? <InterviewActivity interview={interview}/> : <section aria-labelledby="dashboard-interview-heading">
+            <h2 id="dashboard-interview-heading">Interview preparation</h2>
+            <p className="mute">Practise pricing and Greeks with a case you can explain.</p>
+            <Link to="/interview" className="btn btn-outline">Open Interview Lab <Icon name="arrow-right" size={14}/></Link>
+          </section>}
+          {interview?.hasResume && <Link to="/interview" className="research-dashboard-text-action">View interview preparation path <Icon name="arrow-right" size={13}/></Link>}
+        </div>}
+        <section className="research-dashboard-path" aria-labelledby="dashboard-path-heading">
+          <h2 id="dashboard-path-heading">Your learning path</h2>
+          {availableCourses.length ? <ul className="research-dashboard-courses">
+            {availableCourses.slice(0,5).map(course=>{
+              const meta=COURSES.find(item=>item.id===course.course);
+              const pct=coursePct(course.course,course.lessons_done);
+              return <li key={course.course}>
+                <Link to={`/courses/${course.course}`}>
+                  <div><strong>{meta.title}</strong><span className="mute">{course.lessons_done} {course.lessons_done===1?'lesson':'lessons'} · {pct}% complete</span></div>
+                  <Icon name="arrow-right" size={14}/>
+                </Link>
+              </li>;
+            })}
+          </ul> : <p className="mute">Course completions are recorded when you mark a lesson complete.</p>}
+          <div className="research-dashboard-path-actions">
+            <button type="button" className="btn btn-outline btn-sm" onClick={onOpenProgress}>View progress</button>
+            <Link to="/courses" className="btn btn-ghost btn-sm">All courses <Icon name="arrow-right" size={13}/></Link>
           </div>
-          {(courses.length?courses:[]).slice(0,5).map((c,i)=>{
-            const meta = COURSES.find(x=>x.id===c.course); const pct = coursePct(c.course, c.lessons_done);
-            return (
-            <Link to={"/courses/"+c.course} key={c.course} style={{display:'flex',padding:14, borderTop:i?'1px solid var(--line)':'none',gap:14,alignItems:'center'}}>
-              <div style={{width:48,height:48, border:'1px solid var(--line)', background:'#06080B',display:'grid',placeItems:'center'}}>
-                <Icon name="book-open" size={18} style={{color:'var(--red)'}}/>
+        </section>
+      </div>
+      {!hasActivity ? <EmptyDash what={learning?.hasStarted?'No answers submitted yet. Your started practice can be resumed above.':'No submitted learning activity yet.'}/> : (
+        <section className="research-dashboard-activity" aria-labelledby="dashboard-activity-heading">
+          <h2 id="dashboard-activity-heading">Activity</h2>
+          <p className="mute">These counts cover the course and practice event record. Interview Lab checks, written attempts and timed-question records remain separate.</p>
+          <dl className="research-dashboard-metrics">
+            <div><dt>Lessons done</dt><dd>{lessonsDone}<small>{courses.length} courses</small></dd></div>
+            <div><dt>Course & practice activity</dt><dd>{prog.events||0}<small>{prog.active_days||0} days in this record</small></dd></div>
+            <div><dt>Quizzes passed</dt><dd>{quizzesPassed} / {quizzes.length}<small>{quizzes.length?`${Math.round(100*quizzesPassed/quizzes.length)}%`:'—'}</small></dd></div>
+            <div><dt>Recorded average</dt><dd>{prog.avg_score ?? '—'}<small>scored practice entries</small></dd></div>
+          </dl>
+          <div className="research-dashboard-history">
+            <section className="research-dashboard-history-chart" aria-labelledby="dashboard-activity-chart-heading">
+              <h3 id="dashboard-activity-chart-heading">Course & practice activity · 90d</h3>
+              <ActivityHeatmap heat={prog.heatmap||[]} today={prog.today}/>
+              <p className="mono mute">{prog.active_days||0} active days</p>
+            </section>
+            <section className="research-dashboard-history-table" aria-labelledby="dashboard-exercises-heading">
+              <div className="research-dashboard-table-head">
+                <h3 id="dashboard-exercises-heading">Recent exercises</h3>
+                <Link to="/exercises" className="btn btn-ghost btn-sm">All exercises ›</Link>
               </div>
-              <div style={{flex:1}}>
-                <div className="mono" style={{fontWeight:600}}>{meta?meta.title:c.course}</div>
-                <div className="row" style={{gap:14,marginTop:4}}>
-                  <span className="mono mute" style={{fontSize:11}}>{c.lessons_done} lessons</span>
-                  <span className="mono mute" style={{fontSize:11}}>{pct}% complete</span>
+              {exercises.length ? (
+                <div className="research-dashboard-table-scroll" tabIndex={0} role="region" aria-label="Recent exercise table">
+                  <table className="data">
+                    <thead><tr><th>Exercise</th><th>When</th><th className="num">Score</th><th>Status</th></tr></thead>
+                    <tbody>
+                      {exercises.slice(0,8).map((e,i)=>(
+                        <tr key={i}>
+                          <td className="symbol">{e.ref||e.meta?.title||'Desk exercise'}</td>
+                          <td>{new Date((e.created_at||0)*1000).toLocaleDateString()}</td>
+                          <td className={"num "+((e.score||0)>=50?'green':'mute')}>{e.score!=null?`${e.score}`:'-'}</td>
+                          <td>{(e.score||0)>=50?<span className="badge badge-green">PASS</span>:<span className="badge">TRIED</span>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                <div style={{height:2,marginTop:6,background:'var(--line)'}}><div style={{height:'100%',width:pct+'%',background:'var(--red)'}}></div></div>
-              </div>
-              <Icon name="play" size={14} style={{color:'var(--red)'}}/>
-            </Link>
-            );
-          })}
-          {!courses.length && <div className="mute" style={{padding:16}}>Open a course lesson to start tracking progress.</div>}
-        </div>
-        <div className="panel">
-          <div className="row between" style={{padding:'12px 16px',borderBottom:'1px solid var(--line)'}}>
-            <div className="label">Course & practice activity · 90d</div>
+              ) : <p className="mute">Generate or solve an exercise to populate this list.</p>}
+            </section>
           </div>
-          <div style={{padding:14}}>
-            <ActivityHeatmap heat={prog.heatmap||[]} today={prog.today}/>
-            <div className="row between" style={{marginTop:14}}>
-              <span className="mono mute" style={{fontSize:10.5}}>{prog.active_days||0} active days</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="panel" style={{padding:0,marginTop:14}}>
-        <div className="row between" style={{padding:'12px 16px',borderBottom:'1px solid var(--line)'}}>
-          <div className="label">Recent exercises</div>
-          <Link to="/exercises" className="btn btn-ghost btn-sm">All exercises ›</Link>
-        </div>
-        {exercises.length? <table className="data">
-          <thead><tr><th>Exercise</th><th>When</th><th className="num">Score</th><th>Status</th></tr></thead>
-          <tbody>
-            {exercises.slice(0,8).map((e,i)=>(
-              <tr key={i}>
-                <td className="symbol">{e.ref||e.meta?.title||'Desk exercise'}</td>
-                <td>{new Date((e.created_at||0)*1000).toLocaleDateString()}</td>
-                <td className={"num "+((e.score||0)>=50?'green':'mute')}>{e.score!=null?`${e.score}`:'-'}</td>
-                <td>{(e.score||0)>=50?<span className="badge badge-green">PASS</span>:<span className="badge">TRIED</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table> : <div className="mute" style={{padding:16}}>Generate or solve an exercise to populate this list.</div>}
-      </div>
+        </section>
+      )}
     </>
   );
 }
@@ -5519,7 +5500,7 @@ function PricingPage() {
     } finally { setBusy(null); }
   }
   return (
-    <div className="container page">
+    <div className="container page pricing-comparison">
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><span>/ pricing</span></>}
         title="Plans"
@@ -5531,20 +5512,11 @@ function PricingPage() {
           <span className="mono" style={{color:notice.type==='error'?'var(--red)':'var(--text)'}}>{notice.type==='error'?'⚠ ':'ℹ '}</span>{notice.msg}
         </div>
       )}
-      <div className="catalogue-start"><div><span className="micro">Try the outcome before choosing a plan</span><h2>Pricing &amp; Greeks Interview Lab</h2><p>English cases with a saved attempt, a computed correction, a reasoning self-review and a concept transfer check. Prerequisites: basic option payoffs and percentages. No hiring certification or human feedback is included.</p></div><Link to="/interview" className="btn btn-primary">Try a case <Icon name="arrow-right" size={13}/></Link></div>
-      <Link to="/starter-kit" className="panel" style={{display:'flex',alignItems:'center',gap:18,padding:'18px 22px',marginBottom:18,borderColor:'rgba(255,46,69,.35)',background:'linear-gradient(100deg, rgba(255,46,69,.07), transparent 60%)',textDecoration:'none'}}>
-        <span className="badge">PREVIEW · NOT YET ON SALE</span>
-        <div style={{flex:1}}>
-          <div className="mono" style={{fontWeight:700,fontSize:14}}>Market Finance Starter Kit</div>
-          <div className="mute" style={{fontSize:12.5,marginTop:3}}>French-language downloadable project with Python and Excel materials. Review the included deliverables and access limits before choosing it.</div>
-        </div>
-        <span className="btn btn-primary btn-sm" style={{flexShrink:0}}>Review the kit<Icon name="arrow-right" size={13}/></span>
-      </Link>
-      <div className="grid-3">
+      <div className="pricing-plans">
         {plans.map(p=>(
-          <div key={p.name} className="panel" style={{padding:30, position:'relative', borderColor: p.highlight?'var(--red)':'var(--line)'}}>
+          <div key={p.name} className="pricing-plan" data-highlighted={p.highlight}>
             {p.popular && <div style={{position:'absolute',top:-1,right:14,background:'var(--red)',color:'#fff',padding:'4px 10px',fontFamily:"'JetBrains Mono',monospace",fontSize:10,letterSpacing:'.14em',fontWeight:600}}>GUIDED PRACTICE</div>}
-            <div className="mono" style={{fontWeight:700,fontSize:18, color: p.highlight?'var(--red)':'var(--text)'}}>{p.name}</div>
+            <h2>{p.name}</h2>
             <div className="mute" style={{fontSize:12.5,marginTop:8,minHeight:36}}>{p.desc}</div>
             <div className="row" style={{gap:6,alignItems:'baseline',marginTop:18}}>
               <span className="mono" style={{fontSize:48,fontWeight:700,lineHeight:1}}>{p.price+'€'}</span>
@@ -5565,7 +5537,7 @@ function PricingPage() {
       <section className="section">
         <div className="section-eyebrow">// Comparison</div>
         <h2 className="section-title">Feature comparison</h2>
-        <div className="panel" style={{marginTop:16,overflowX:'auto'}}>
+        <div className="pricing-table" tabIndex={0} role="region" aria-label="Plan feature comparison">
           <table className="data">
             <thead><tr><th>Feature</th><th className="num">Starter</th><th className="num">Student</th><th className="num">Professional</th></tr></thead>
             <tbody>
@@ -5602,6 +5574,15 @@ function PricingPage() {
           </table>
         </div>
       </section>
+      <div className="gallery-feature"><div><span className="micro">Try the outcome before choosing a plan</span><h2>Pricing &amp; Greeks Interview Lab</h2><p>English cases with a saved attempt, a computed correction, a reasoning self-review and a concept transfer check. Prerequisites: basic option payoffs and percentages. No hiring certification or human feedback is included.</p></div><Link to="/interview" className="btn btn-primary">Try a case <Icon name="arrow-right" size={13}/></Link></div>
+      <Link to="/starter-kit" className="pricing-kit">
+        <span className="badge">PREVIEW · NOT YET ON SALE</span>
+        <div style={{flex:1}}>
+          <div className="mono" style={{fontWeight:700,fontSize:14}}>Market Finance Starter Kit</div>
+          <div className="mute" style={{fontSize:12.5,marginTop:3}}>French-language downloadable project with Python and Excel materials. Review the included deliverables and access limits before choosing it.</div>
+        </div>
+        <span className="btn btn-primary btn-sm" style={{flexShrink:0}}>Review the kit<Icon name="arrow-right" size={13}/></span>
+      </Link>
       <section className="section">
         <h2 className="section-title">FAQ</h2>
         <div className="grid-2" style={{marginTop:16}}>
@@ -5625,7 +5606,7 @@ function PricingPage() {
 // ============= AUTH =============
 function AuthPage({route}) {
   const mode = route.parts[1] || 'login';
-  if (!['login', 'signup', 'forgot-password', 'reset-password'].includes(mode)) return <NotFoundPage/>;
+  if (!['login', 'signup', 'forgot-password', 'reset-password', 'callback'].includes(mode)) return <NotFoundPage/>;
   return <AuthenticationPage key={mode} mode={mode} brand={<BrandSignature/>}/>;
 }
 
@@ -5658,7 +5639,7 @@ function LeaderboardPage() {
         </div>
       )}
       {visibleRows.length>0 && <>
-      <div className="grid-3" style={{marginBottom:18}}>
+      <div className="grid-3 research-ranking" style={{marginBottom:18}}>
         {visibleRows.slice(0,3).map((r,i)=>(
           <div key={r.user_id||r.username} className="panel" style={{padding:24, textAlign:'center', borderColor: i===0?'var(--amber)':'var(--line)'}}>
             <div className="mono mute" style={{fontSize:11,letterSpacing:'.14em'}}>#{r.rank}</div>
@@ -5672,8 +5653,7 @@ function LeaderboardPage() {
           </div>
         ))}
       </div>
-      <div className="panel">
-        <table className="data">
+      <div className="research-results" tabIndex={0} role="region" aria-label="Activity ranking"><table className="data">
           <thead><tr><th>#</th><th>Player</th><th>Tier</th><th className="num">Activities</th><th className="num">Points</th></tr></thead>
           <tbody>
             {visibleRows.map((r)=>(
@@ -5706,7 +5686,13 @@ function MentoringPage() {
         sub="A supervised mentoring pilot for pricing, code review and quant-career questions."
         right={<span className="badge">Pilot · not on sale</span>}
       />
-      <div className="grid-4">
+      <section className="section">
+        <h2 className="section-title">Available mentors</h2>
+        <div className="grid-2" style={{marginTop:14}}>
+          <div className="panel" style={{padding:24}}><div className="mono" style={{fontWeight:700}}>No mentor is publicly listed yet.</div><p className="text-2" style={{fontSize:13}}>Profiles will only be shown after identity, experience and availability have been verified. The pilot is not bookable or payable online.</p><SupportLink subject="Mentoring pilot application" className="btn btn-outline btn-sm">Ask about the pilot</SupportLink><Link to="/interview" className="btn btn-primary btn-sm" style={{marginLeft:8}}>Practise without a mentor</Link></div>
+        </div>
+      </section>
+      <div className="grid-4 research-mentoring-process">
         {[
           {t:'Apply', d:'Describe the pricing or career problem you want to solve.', ic:'users'},
           {t:'Qualification', d:'We confirm whether a suitable reviewer is available.', ic:'circle-check'},
@@ -5720,12 +5706,6 @@ function MentoringPage() {
           </div>
         ))}
       </div>
-      <section className="section">
-        <h2 className="section-title">Available mentors</h2>
-        <div className="grid-2" style={{marginTop:14}}>
-          <div className="panel" style={{padding:24}}><div className="mono" style={{fontWeight:700}}>No mentor is publicly listed yet.</div><p className="text-2" style={{fontSize:13}}>Profiles will only be shown after identity, experience and availability have been verified. The pilot is not bookable or payable online.</p><SupportLink subject="Mentoring pilot application" className="btn btn-outline btn-sm">Ask about the pilot</SupportLink><Link to="/interview" className="btn btn-primary btn-sm" style={{marginLeft:8}}>Practise without a mentor</Link></div>
-        </div>
-      </section>
       <section className="section">
         <h2 className="section-title">Commercial status</h2>
         <div className="grid-3" style={{marginTop:14}}>
@@ -5770,12 +5750,12 @@ function JobsPage() {
           <SupportLink subject="Verified job submission"><Icon name="mail" size={13}/> Submit a role</SupportLink>
         </>}
       />
-      <div className="tabs-bar">
+      <div className="tabs-bar" role="group" aria-label="Job filters">
         {[['all','All'],['remote','Remote'],['intern','Internship']].map(([k,l])=>(
-          <button key={k} className={"tab-btn "+(tab===k?'on':'')} onClick={()=>setTab(k)}>{l} <span className="mute" style={{marginLeft:6}}>{k==='all'?list.length:list.filter(j=>(k==='remote'&&/remote/i.test(j.location||''))||(k==='intern'&&/intern/i.test(j.kind||''))).length}</span></button>
+          <button key={k} aria-pressed={tab === k} className={"tab-btn "+(tab===k?'on':'')} onClick={()=>setTab(k)}>{l} <span className="mute" style={{marginLeft:6}}>{k==='all'?list.length:list.filter(j=>(k==='remote'&&/remote/i.test(j.location||''))||(k==='intern'&&/intern/i.test(j.kind||''))).length}</span></button>
         ))}
       </div>
-      <div className="panel">
+      <div className="research-results" tabIndex={0} role="region" aria-label="Verified job openings">
         {loadError && <ServiceUnavailable title="Openings could not be loaded" onRetry={refetch}/>}
         {jobs===null && !loadError && <div className="mute" style={{padding:20}} role="status">Loading jobs…</div>}
         {jobs!==null && list.length===0 && <div className="service-state"><h2>No verified openings are currently published</h2><p>Keep preparing your option quote, hedge explanation and risk memo.</p><Link to="/interview" className="btn btn-outline">Practise an interview case</Link></div>}
@@ -5848,16 +5828,16 @@ function BugReportPage() {
         <form className="col" style={{gap:16}} onSubmit={submit}>
           {error && <FormNotice type="error">{error}</FormNotice>}
           <div className="field">
+            <span className="mono mute" style={{fontSize:10.5,letterSpacing:'.1em'}}>Title</span>
+            <input aria-label="Bug summary" value={f.summary} onChange={set('summary')} placeholder="Short summary of the bug"/>
+          </div>
+          <div className="field">
             <span className="mono mute" style={{fontSize:10.5,letterSpacing:'.1em'}}>Category</span>
             <select aria-label="Bug category" value={f.kind} onChange={set('kind')}>{['Calculator','Lesson','UI','Account','Other'].map(o=><option key={o}>{o}</option>)}</select>
           </div>
           <div className="field">
             <span className="mono mute" style={{fontSize:10.5,letterSpacing:'.1em'}}>Priority</span>
             <select aria-label="Bug severity" value={f.severity} onChange={set('severity')}>{['Low','Medium','High','Critical'].map(o=><option key={o}>{o}</option>)}</select>
-          </div>
-          <div className="field">
-            <span className="mono mute" style={{fontSize:10.5,letterSpacing:'.1em'}}>Title</span>
-            <input aria-label="Bug summary" value={f.summary} onChange={set('summary')} placeholder="Short summary of the bug"/>
           </div>
           {[['Steps to reproduce','steps'],['Expected behaviour','expected'],['Actual behaviour','actual']].map(([l,k])=>(
             <div key={k} className="field">
@@ -5881,18 +5861,20 @@ function ApiDocsPage() {
   ];
   const activeEndpoint = endpoints.find((item)=>item.u===endpoint) || endpoints[0];
   return (
-    <div className="container page">
+    <div className="container page advanced-desk api-desk">
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><span>/ api</span></>}
         title="Backend API · private preview"
         sub="Implemented endpoints only. This preview is not included in paid plans; public API keys are not on sale."
         right={<SupportLink subject="Private API preview">Request private preview</SupportLink>}
       />
-      <div className="workspace-sidebar-left">
-        <div className="panel">
+      <div className="workspace-sidebar-left api-doc-layout">
+        <nav className="panel api-endpoints" aria-label="API endpoint documentation">
+          <label className="api-mobile-endpoint">Endpoint<select aria-label="API endpoint" value={endpoint} onChange={event=>setEndpoint(event.target.value)}>{endpoints.map(item=><option key={item.u} value={item.u}>{item.p} {item.u}</option>)}</select></label>
+          <div className="api-endpoint-list">
           <div className="label" style={{padding:'14px 14px 10px'}}>Endpoints</div>
           {endpoints.map((e)=>(
-            <button key={e.u} onClick={()=>setEndpoint(e.u)} style={{display:'block',width:'100%',textAlign:'left',padding:'10px 14px',borderTop:'1px solid var(--line)', cursor:'pointer',background:e.u===endpoint?'rgba(255,46,69,.06)':'transparent',borderLeft:e.u===endpoint?'2px solid var(--red)':'2px solid transparent'}}>
+            <button key={e.u} type="button" aria-pressed={e.u===endpoint} onClick={()=>setEndpoint(e.u)} style={{display:'block',width:'100%',textAlign:'left',padding:'10px 14px',borderTop:'1px solid var(--line)', cursor:'pointer',background:e.u===endpoint?'rgba(255,46,69,.06)':'transparent',borderLeft:e.u===endpoint?'2px solid var(--red)':'2px solid transparent'}}>
               <div className="row" style={{gap:8}}>
                 <span className={"badge "+(e.p==='GET'?'badge-blue':'badge-green')} style={{fontSize:9}}>{e.p}</span>
                 <span className="mono" style={{fontSize:11.5,fontWeight:600}}>{e.u.split('/').slice(-2).join('/')}</span>
@@ -5900,16 +5882,17 @@ function ApiDocsPage() {
               <div className="mute" style={{fontSize:11,marginTop:4}}>{e.d}</div>
             </button>
           ))}
-        </div>
-        <div className="col" style={{gap:14}}>
-          <div className="panel" style={{padding:24}}>
+          </div>
+        </nav>
+        <div className="col api-doc-content" style={{gap:14}}>
+          <section className="panel api-request-contract" style={{padding:24}}>
             <div className="row" style={{gap:10,marginBottom:14}}>
               <span className={"badge "+(activeEndpoint.p==='GET'?'badge-blue':'badge-green')}>{activeEndpoint.p}</span>
-              <span className="mono" style={{fontWeight:700,fontSize:16}}>{activeEndpoint.u}</span>
+              <h2 className="mono" style={{fontWeight:700,fontSize:20,margin:0}}>{activeEndpoint.u}</h2>
             </div>
             <p className="text-2" style={{fontSize:13,marginTop:0}}>{activeEndpoint.d}. Production generation endpoints require server-authorised access.</p>
             <div className="label" style={{margin:'18px 0 8px'}}>{activeEndpoint.p === 'GET' ? 'Query parameters' : 'Request body'}</div>
-            <table className="data">
+            <div className="api-contract-table" role="region" aria-label="API request contract" tabIndex={0}><table className="data">
               <thead><tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
               <tbody>
                 {(activeEndpoint.p==='POST' ? [
@@ -5918,17 +5901,17 @@ function ApiDocsPage() {
                 ] : []).map(r=><tr key={r[0]}><td className="symbol">{r[0]}</td><td>{r[1]}</td><td className={r[2]==='yes'?'red':'mute'}>{r[2]}</td><td>{r[3]}</td></tr>)}
                 {activeEndpoint.p==='GET' && <tr><td colSpan="4" className="mute">No request body.</td></tr>}
               </tbody>
-            </table>
-          </div>
-          <div className="grid-2">
-            <div className="panel" style={{padding:18}}>
+            </table></div>
+          </section>
+          <div className="grid-2 api-examples">
+            <section className="panel api-example" style={{padding:18}}>
               <div className="label" style={{marginBottom:10}}>cURL</div>
               <pre className="code" tabIndex={0} aria-label="API request example"><code>{activeEndpoint.p==='POST' ? `curl "$VITE_TPL_RAG_API_URL/calculate/practice" \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer $TPL_TOKEN" \\
   --data '{"prompt":"Price a call with S=100 K=100 r=2% sigma=20% T=0.5y","family_hint":"options"}'` : `curl "$VITE_TPL_RAG_API_URL${activeEndpoint.u}"`}</code></pre>
-            </div>
-            <div className="panel" style={{padding:18}}>
+            </section>
+            <section className="panel api-example" style={{padding:18}}>
               <div className="label" style={{marginBottom:10}}>Response shape</div>
               <pre className="code" tabIndex={0} aria-label="API response example"><code>{activeEndpoint.p==='POST' ? `{
   "family": "options",
@@ -5936,7 +5919,7 @@ function ApiDocsPage() {
   "markdown": "...",
   "pack": { "inputs": {}, "steps": [], "checks": [] }
 }` : `{ "status": "ok" }`}</code></pre>
-            </div>
+            </section>
           </div>
         </div>
       </div>
@@ -5980,7 +5963,7 @@ function AdminPage() {
           {l:'Progress events',v:c.progress_events},
         ].map(s=><Stat key={s.l} label={s.l} value={counts===null?'…':String(s.v ?? 0)} accent={s.c||''}/>)}
       </div>
-      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14,marginTop:18}}>
+      <div className="grid-2 research-admin-queues">
         <div className="panel">
           <div className="row between" style={{padding:'12px 16px',borderBottom:'1px solid var(--line)'}}>
             <div className="label">Recent signups</div>
@@ -6047,7 +6030,7 @@ function BillingResultPage({status}) {
           : 'Confirming the signed Stripe webhook and synchronising access…';
   return (
     <div className="container page"><PageHead crumb={<><Link to="/pricing">/ pricing</Link><i>›</i><span>/ billing</span></>} title={status==='cancel'?'Checkout cancelled':'Subscription status'} sub="Access is granted only from a server-verified billing event."/>
-      <div className="panel" style={{padding:32,maxWidth:760}}><FormNotice type={sync==='active'?'success':status==='cancel'||sync==='pending'?'error':'info'}>{message}</FormNotice><div className="row" style={{gap:10,marginTop:20}}><Link className="btn btn-primary" to={sync==='active'?'/dashboard':'/pricing'}>{sync==='active'?'Open dashboard':'Back to plans'}</Link><Link className="btn btn-outline" to="/contact">Contact support</Link></div></div>
+      <div className="research-recovery" style={{maxWidth:760}}><FormNotice type={sync==='active'?'success':status==='cancel'||sync==='pending'?'error':'info'}>{message}</FormNotice><div className="row" style={{gap:10,marginTop:20,flexWrap:'wrap'}}><Link className="btn btn-primary" to={sync==='active'?'/dashboard':'/pricing'}>{sync==='active'?'Open dashboard':'Back to plans'}</Link><Link className="btn btn-outline" to="/contact">Contact support</Link></div></div>
     </div>
   );
 }
@@ -6112,7 +6095,13 @@ function LegalPage({kind='legal'}) {
   const page = LEGAL_COPY[kind] || LEGAL_COPY.terms;
   return (
     <div className="container page"><PageHead crumb={<><Link to="/">/ home</Link><i>›</i><span>/ {kind}</span></>} title={page.title} sub={page.intro}/>
-      <div className="col" style={{gap:14,maxWidth:900}}>{page.sections.map(([title,body])=><section className="panel" style={{padding:24}} key={title}><h2 className="mono" style={{fontSize:16,marginTop:0}}>{title}</h2><p className="text-2" style={{fontSize:13.5,lineHeight:1.75,marginBottom:0}}>{body}</p></section>)}<div className="mute" style={{fontSize:11}}>Version: 19 July 2026 · Contact {LEGAL_IDENTITY.email || 'to be published before sales open'}</div></div>
+      <div className="research-legal">
+        <nav aria-label="Document sections">
+          <div className="label">On this page</div>
+          {page.sections.map(([title], index)=><a href={`#legal-section-${index + 1}`} key={title}>{title}</a>)}
+        </nav>
+        <article>{page.sections.map(([title,body], index)=><section id={`legal-section-${index + 1}`} key={title}><h2>{title}</h2><p className="text-2">{body}</p></section>)}<div className="mute" style={{fontSize:11}}>Version: 19 July 2026 · Contact {LEGAL_IDENTITY.email || 'to be published before sales open'}</div></article>
+      </div>
     </div>
   );
 }
@@ -6120,14 +6109,14 @@ function LegalPage({kind='legal'}) {
 function NotFoundPage() {
   return (
     <div className="container page">
-      <div className="panel" style={{padding:60,textAlign:'center',marginTop:24}}>
-        <div className="mono" style={{fontSize:120,fontWeight:700,color:'var(--red)',lineHeight:1}}>404</div>
-        <h1 className="mono mute" style={{fontSize:20,letterSpacing:'.1em',marginTop:14,textTransform:'uppercase'}}>Page not found</h1>
+      <div className="research-recovery">
+        <div className="label red">404</div>
+        <h1 className="page-title">Page not found</h1>
         <p className="text-2" style={{maxWidth:'48ch',margin:'24px auto',fontSize:13.5}}>
           The page you are looking for has expired, moved, or never existed.
           If you arrived here from a link inside the platform, please report it.
         </p>
-        <div className="row" style={{gap:10,justifyContent:'center'}}>
+        <div className="row" style={{gap:10,flexWrap:'wrap'}}>
           <Link to="/" className="btn btn-primary">Back to Home <Icon name="arrow-right" size={13}/></Link>
           <Link to="/bug" className="btn btn-outline">Report broken link</Link>
         </div>
@@ -6144,9 +6133,15 @@ function PracticePage() {
         title="Practice Hub"
         sub="Start with the guided English interview path, then use the library and calculators for targeted practice."
       />
-      <div className="grid-3">
+      <section className="gallery-feature" aria-label="Guided practice">
+        <div><span className="label">English · guided practice</span><h2>Pricing &amp; Greeks Interview Lab</h2><p>Submit a numerical answer and reasoning, review the correction and test a new concept variant.</p></div>
+        <div className="row" style={{flexWrap:'wrap',gap:8}}>
+          <Link to="/interview/call-quote" className="btn btn-primary">Try the free case</Link>
+          <Link to="/interview" className="btn btn-outline">Open Interview Lab</Link>
+        </div>
+      </section>
+      <div className="practice-destinations">
         {[
-          {t:'Pricing & Greeks Interview Lab',d:'Submit a numerical answer and reasoning, review the correction and test a new concept variant.',ic:'target',to:'/interview',n:'English · guided practice'},
           {t:'Exercises',d:'Source-backed worked cases with calculated solutions. These library cases use self-review.',ic:'code',to:'/exercises',n:'Practice generator'},
           {t:'Course review',d:'Review the questions and worked corrections in your course.',ic:'help-circle',to:'/courses',n:'inside each course'},
           {t:'Survival Mode',d:'Pressure-tested questions. Timer running.',ic:'zap',to:'/survival',n:'1 Core wave · 20 questions'},
@@ -6154,14 +6149,8 @@ function PracticePage() {
           {t:'Activity board',d:'Recorded learning activity from platform accounts.',ic:'crown',to:'/leaderboard',n:'recorded activity'},
           {t:'Community discussion',d:'Discuss pricing and risk questions with other learners.',ic:'users',to:'/community',n:'via community'},
         ].map(s=>(
-          <Link to={s.to} key={s.t} className="panel" style={{padding:24, display:'block'}}>
-            <Icon name={s.ic} size={22} style={{color:'var(--red)'}}/>
-            <div className="mono" style={{fontWeight:700,fontSize:16,marginTop:18}}>{s.t}</div>
-            <div className="mute" style={{fontSize:12.5,marginTop:8,lineHeight:1.55}}>{s.d}</div>
-            <div className="row between" style={{marginTop:20, paddingTop:14, borderTop:'1px solid var(--line)'}}>
-              <span className="mono mute" style={{fontSize:11}}>{s.n}</span>
-              <span className="mono" style={{fontSize:11,color:'var(--red)'}}>open ›</span>
-            </div>
+          <Link to={s.to} key={s.t}>
+            <strong>{s.t}</strong><p className="mute">{s.d}</p><small>{s.n} <span aria-hidden="true">↗</span></small>
           </Link>
         ))}
       </div>
@@ -6176,7 +6165,7 @@ function ChallengePage() {
         crumb={<><Link to="/practice">practice</Link><i>›</i><span>weekly challenge</span></>}
         title="Practice Challenge"
         sub="A worked desk problem to practise on. Ranked submissions are not enabled in this preview."
-        right={<><span className="badge">Preview</span></>}
+        right={<><span className="badge">Preview</span><Link to="/notebooks?lab=barrier-down-out" className="btn btn-primary">Open notebook <Icon name="arrow-right" size={13}/></Link></>}
       />
       <div className="workspace-with-aside">
         <div className="panel" style={{padding:32}}>
@@ -6217,7 +6206,6 @@ function ChallengePage() {
               ))}
             </div>
           </div>
-          <Link to="/notebooks?lab=barrier-down-out" className="btn btn-primary" style={{width:'100%',justifyContent:'center'}}>Open notebook <Icon name="arrow-right" size={13}/></Link>
         </div>
       </div>
     </div>
@@ -6640,9 +6628,9 @@ const AGR_EXAMPLES = ['Price a 5Y EUR Callable Note','Hedge rising rates','Infla
 // CDN/Babel design-kit iframe that used mock data.
 function AgentRoomPage() {
   return (
-    <React.Suspense fallback={<div className="container page"><div className="panel course-script-state"><span className="mono mute">Loading agent room…</span></div></div>}>
+    <div className="advanced-agent-shell"><React.Suspense fallback={<div className="container page"><div className="panel course-script-state"><span className="mono mute">Loading agent room…</span></div></div>}>
       <AgentRoomReal/>
-    </React.Suspense>
+    </React.Suspense></div>
   );
 }
 

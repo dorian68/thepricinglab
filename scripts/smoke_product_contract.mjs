@@ -10,6 +10,8 @@ const courseLayouts = await readFile(new URL('../src/claude/courseLayouts.js', i
 const notebookWorkspace = await readFile(new URL('../src/claude/NotebookWorkspace.jsx', import.meta.url), 'utf8');
 const serverSurvival = await readFile(new URL('../src/claude/ServerSurvival.jsx', import.meta.url), 'utf8');
 const starterKitPreview = await readFile(new URL('../public/market-finance-starter-kit/index.html', import.meta.url), 'utf8');
+const pricingHero = await readFile(new URL('../src/claude/quantHero/PricingSurfaceScene.jsx', import.meta.url), 'utf8');
+const pricingSurface = await readFile(new URL('../src/claude/quantHero/pricingSurface.mjs', import.meta.url), 'utf8');
 const toolsBlock = source.match(/const TOOLS = \[([\s\S]*?)\n\];/)?.[1];
 assert.ok(toolsBlock, 'active TOOLS block must exist');
 const toolObjects = toolsBlock.match(/\{[^{}]+\}/g) || [];
@@ -106,9 +108,9 @@ assert.doesNotMatch(homeVisualSlice, /Math\.random\(\)/, 'active home market vis
 if (/<OrderBook[\s/>]/.test(source)) {
   assert.match(source, /SYNTHETIC DEMO/, 'rendered illustrative order-book visuals must be labelled synthetic');
 }
-const heroSlice = source.slice(source.indexOf('function HeroBlock()'), source.indexOf('function BuiltForBlock()'));
-assert.match(heroSlice, /genWalk\(120,100,/, 'illustrative hero paths must be reproducible');
-assert.match(heroSlice, /Illustrative scenario · not a market feed/, 'market hero must distinguish simulated paths from market data');
+assert.match(pricingSurface, /blackScholesOption\(/, 'hero pricing grid must use the canonical engine');
+assert.doesNotMatch(pricingSurface, /Math\.random\(/, 'hero pricing surface must be reproducible');
+assert.match(pricingHero, /Educational scenario/, 'hero inputs must be distinguished from market data');
 assert.match(manifest, /export const COURSE_MANIFEST = \[/, 'canonical course manifest must exist');
 assert.equal((manifest.match(/\{ id: '/g) || []).length, 12, 'canonical manifest must contain twelve courses');
 console.log(`[STEP 1] tool contracts · [STATUS] ok · [REQUEST] active catalogue · [INPUT] ${toolObjects.length} tools · [OUTPUT] engine/inputs/conventions/limits/data status/links present · [ERROR] none · [NEXT] build`);

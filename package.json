@@ -72,6 +72,7 @@
     "smoke:legacy-options": "node scripts/smoke_legacy_black_scholes.mjs",
     "smoke:bundle": "node scripts/check_bundle_budget.mjs",
     "smoke:auth-freshness": "node scripts/smoke_auth_freshness.mjs",
+    "smoke:auth-google": "node scripts/smoke_google_auth.mjs",
     "smoke:rum": "node scripts/audit_rum.mjs",
     "smoke:navigation-security": "node scripts/smoke_navigation_security.mjs",
     "smoke:visual-shell": "node scripts/smoke_visual_shell.mjs",
