@@ -116,16 +116,16 @@ function paintCandle(ctx, candle, x, projectPrice, bodyWidth, opacity) {
   const top = Math.min(projectPrice(candle.open), projectPrice(candle.close));
   const bottom = Math.max(projectPrice(candle.open), projectPrice(candle.close));
   ctx.globalAlpha = opacity;
-  ctx.strokeStyle = rising ? '#d7d5d4' : '#e92b50';
+  ctx.strokeStyle = rising ? '#d7d5d4' : '#fd2341';
   ctx.lineWidth = Math.max(0.65, Math.min(1.25, bodyWidth * 0.13));
   ctx.beginPath();
   ctx.moveTo(x, projectPrice(candle.high));
   ctx.lineTo(x, projectPrice(candle.low));
   ctx.stroke();
   const material = ctx.createLinearGradient(x - bodyWidth / 2, top, x + bodyWidth / 2, bottom);
-  material.addColorStop(0, rising ? '#f5eeea' : '#ff3b5b');
-  material.addColorStop(0.44, rising ? '#e2ddd9' : '#f22248');
-  material.addColorStop(1, rising ? '#c5c5c7' : '#b90e35');
+  material.addColorStop(0, rising ? '#f5eeea' : '#ff3b51');
+  material.addColorStop(0.44, rising ? '#e2ddd9' : '#fa1939');
+  material.addColorStop(1, rising ? '#c5c5c7' : '#c2102d');
   ctx.fillStyle = material;
   const bodyHeight = Math.max(1.5, bottom - top);
   ctx.fillRect(x - bodyWidth / 2, top, bodyWidth, bodyHeight);
@@ -164,7 +164,7 @@ function paintForeground(ctx, width, height) {
 }
 
 function paintOpticalField(ctx, projected, width, height, mobile) {
-  const lightWidth = mobile ? 23 : Math.min(58, height * 0.075);
+  const lightWidth = mobile ? 27 : Math.min(68, height * 0.085);
   const normals = projected.map((point, index) => {
     const previous = projected[Math.max(0, index - 1)];
     const next = projected[Math.min(projected.length - 1, index + 1)];
@@ -194,12 +194,12 @@ function paintOpticalField(ctx, projected, width, height, mobile) {
       target.lineCap = 'round';
       target.lineJoin = 'round';
       for (const layer of [
-        { width: lightWidth * 2.8, blur: lightWidth * 0.6, alpha: 0.04 },
-        { width: lightWidth * 1.2, blur: lightWidth * 0.38, alpha: 0.075 },
+        { width: lightWidth * 2.8, blur: lightWidth * 0.6, alpha: 0.075 },
+        { width: lightWidth * 1.2, blur: lightWidth * 0.38, alpha: 0.15 },
       ]) {
         target.filter = `blur(${layer.blur * bloomRaster.scale}px)`;
         target.lineWidth = layer.width;
-        target.strokeStyle = `rgba(220, 11, 45, ${layer.alpha})`;
+        target.strokeStyle = `rgba(246, 10, 39, ${layer.alpha})`;
         trace(target, offsetPath(lightWidth * 0.3));
         target.stroke();
       }
@@ -213,10 +213,10 @@ function paintOpticalField(ctx, projected, width, height, mobile) {
     const spread = distance < 0 ? lightWidth * 0.24 : lightWidth * 0.7;
     const intensity = Math.exp(-Math.pow(Math.abs(distance) / spread, 1.42));
     const light = ctx.createLinearGradient(0, 0, width, 0);
-    light.addColorStop(0, `rgba(230, 14, 52, ${intensity * 0.09})`);
-    light.addColorStop(0.46, `rgba(255, 67, 73, ${intensity * 0.18})`);
-    light.addColorStop(0.7, `rgba(255, 38, 62, ${intensity * 0.16})`);
-    light.addColorStop(1, `rgba(230, 12, 50, ${intensity * 0.095})`);
+    light.addColorStop(0, `rgba(244, 15, 46, ${intensity * 0.17})`);
+    light.addColorStop(0.46, `rgba(255, 35, 49, ${intensity * 0.29})`);
+    light.addColorStop(0.7, `rgba(255, 29, 49, ${intensity * 0.27})`);
+    light.addColorStop(1, `rgba(243, 14, 43, ${intensity * 0.17})`);
     ctx.strokeStyle = light;
     ctx.lineWidth = lightWidth / 22;
     trace(ctx, offsetPath(distance));
@@ -257,15 +257,15 @@ function paintOpticalField(ctx, projected, width, height, mobile) {
   }
 
   const scarlet = ctx.createLinearGradient(0, 0, width, 0);
-  scarlet.addColorStop(0, '#ed153f');
-  scarlet.addColorStop(0.32, '#ff2c49');
-  scarlet.addColorStop(0.51, '#ff5b55');
-  scarlet.addColorStop(0.72, '#ff4159');
-  scarlet.addColorStop(1, '#e9143e');
-  ctx.shadowColor = '#ff163f';
-  ctx.shadowBlur = mobile ? 5 : 9;
+  scarlet.addColorStop(0, '#fc193c');
+  scarlet.addColorStop(0.32, '#ff2943');
+  scarlet.addColorStop(0.51, '#ff4b43');
+  scarlet.addColorStop(0.72, '#ff3446');
+  scarlet.addColorStop(1, '#fc1c3d');
+  ctx.shadowColor = '#ff1233';
+  ctx.shadowBlur = mobile ? 7 : 11;
   ctx.strokeStyle = scarlet;
-  ctx.lineWidth = mobile ? 1.65 : 2.1;
+  ctx.lineWidth = mobile ? 2.45 : 3;
   trace(ctx, projected);
   ctx.stroke();
 

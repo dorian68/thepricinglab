@@ -694,7 +694,7 @@ function Header({route}) {
       <header className="nav">
         <div className="nav-inner">
           <Link to="/" className="brand" aria-label="The Pricing Library home">
-            <BrandSignature horizontal/>
+            <BrandSignature/>
           </Link>
           <nav className="nav-links" aria-label="Main navigation">
             {primaryItems.map(n => (
@@ -741,7 +741,7 @@ function Header({route}) {
           <aside id="mobile-navigation" className="mobile-drawer" role="dialog" aria-modal="true" onClick={(event)=>event.stopPropagation()} aria-label="Mobile navigation">
             <div className="row between" style={{padding:'16px 18px',borderBottom:'1px solid var(--line)'}}>
               <Link to="/" className="brand" onClick={closeDrawer}>
-                <BrandSignature horizontal/>
+                <BrandSignature/>
               </Link>
               <button className="btn btn-ghost btn-sm" onClick={closeDrawer} aria-label="Close menu"><Icon name="x" size={16}/></button>
             </div>

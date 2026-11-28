@@ -61,6 +61,9 @@ try {
   };
   const hero = page.getByRole('region', { name: 'Quantitative Canvas' });
   const activeScene = hero.locator('[data-active="true"]');
+  const navbarBrand = page.getByRole('link', { name: 'The Pricing Library home', exact: true });
+  const navbarArtwork = navbarBrand.locator('[data-brand-logo]');
+  const footerArtwork = page.locator('footer [data-brand-logo]');
   const homeGallery = page.getByRole('navigation', { name: 'Explore ThePricingLibrary' });
   const toolsGalleryLink = homeGallery.getByRole('link', { name: /Calculate Tools/ });
   const interviewGalleryLink = page.getByRole('region', { name: 'Price a European call' })
@@ -90,8 +93,9 @@ try {
     });
     assert.deepEqual(appearance.framed, []);
     assert.equal(await page.locator('.brand-mark, .brand-wordmark, header .brand svg').count(), 0);
-    assert.equal(await page.locator('header [data-brand-logo]').getAttribute('alt'), 'The Pricing Library');
-    assert.equal(await page.locator('header [data-brand-logo]').getAttribute('src'), '/brand/thepricinglibrary-horizontal.svg');
+    assert.equal(await navbarArtwork.getAttribute('alt'), 'The Pricing Library');
+    assert.equal(await navbarArtwork.getAttribute('src'), '/brand/thepricinglibrary.svg');
+    assert.equal(await footerArtwork.getAttribute('src'), await navbarArtwork.getAttribute('src'));
     assert.ok(await activeScene.locator('canvas').isVisible());
     assert.equal(appearance.newsletterAfter, true);
     assert.equal(appearance.tickerMotion, 'none');
@@ -108,11 +112,6 @@ try {
     assert.doesNotMatch(svg,/<script|<foreignObject|https?:\/\/(?!www\.w3\.org)/);
     const metadata = JSON.parse(svg.match(/<metadata>(.*?)<\/metadata>/s)[1]);
     assert.equal(metadata.sha256,sourceHash);
-    const horizontalResponse = await page.request.get(`${baseUrl}/brand/thepricinglibrary-horizontal.svg`);
-    assert.equal(horizontalResponse.status(),200);
-    const horizontal = await horizontalResponse.text();
-    const contours = text => [...text.matchAll(/ d="([^"]+)"/g)].flatMap(match=>match[1].match(/M[^M]+/g)).sort();
-    assert.deepEqual(contours(horizontal),contours(svg),'Horizontal navbar must reuse every original contour without new glyphs');
     const fidelity = await page.evaluate(async originalUrl=>{
       const originalImage = new Image(); originalImage.src=originalUrl; await originalImage.decode();
       const logo = new Image(); logo.src='/brand/thepricinglibrary.svg'; await logo.decode();
@@ -130,7 +129,7 @@ try {
     },`data:image/png;base64,${original.toString('base64')}`);
     assert.ok(fidelity.symbolIoU>.98 && fidelity.letterIoU>.98,JSON.stringify(fidelity));
     await writeFile(path.join(shots,'brand-fidelity.json'),JSON.stringify({sourceHash,svgBytes:Buffer.byteLength(svg),...fidelity},null,2));
-    return `source SHA verified; SVG=${Buffer.byteLength(svg)} bytes; original symbol/letter contour IoU=${fidelity.symbolIoU.toFixed(4)}/${fidelity.letterIoU.toFixed(4)}`;
+    return `navbar and footer use the source-verified ${Buffer.byteLength(svg)}-byte SVG; original symbol/letter contour IoU=${fidelity.symbolIoU.toFixed(4)}/${fidelity.letterIoU.toFixed(4)}`;
   });
 
   await step('A new homepage visit opens the simulated market scene', async () => {
@@ -263,7 +262,7 @@ try {
     return `${matrix.length} home/catalogue layouts fit exactly at 1440/1080/760/480/390px; 44px actions; Tools gallery below the hero`;
   });
 
-  await step('Home canvas and responsive original branding', async () => {
+  await step('Home canvas and responsive footer signature in the navbar', async () => {
     const geometryEvidence = [];
     for (const width of [1440, 1080, 960, 800, 760, 480, 390, 320]) {
       const height = width > 760 ? 1100 : 844;
@@ -288,10 +287,16 @@ try {
       await assertSingleStaticScene();
       assert.ok(heading && heading.x >= 0 && heading.x + heading.width <= width && heading.y + heading.height < height);
       assert.ok(canvas && canvas.height > 150);
-      const logo = await page.locator('header [data-brand-logo]').boundingBox();
-      assert.ok(logo && logo.width>=180 && logo.height>=22 && logo.width/logo.height>7 && logo.x>=0 && logo.x+logo.width<=width);
-      assert.ok((await page.locator('header .brand').boundingBox()).height>=44);
-      geometryEvidence.push({ width, height, canvas, heading, logo });
+      const logo = await navbarArtwork.boundingBox();
+      const signature = await navbarArtwork.evaluate(image => ({
+        aspect: image.naturalWidth / image.naturalHeight,
+        fit: getComputedStyle(image).objectFit,
+      }));
+      assert.ok(logo && logo.width>=180 && logo.height>=22 && logo.x>=0 && logo.x+logo.width<=width);
+      assert.ok(signature.aspect>2 && signature.aspect<2.2);
+      assert.equal(signature.fit, 'contain');
+      assert.ok((await navbarBrand.boundingBox()).height>=44);
+      geometryEvidence.push({ width, height, canvas, heading, logo, signature });
       await page.screenshot({path:path.join(shots,`home-${width}.png`)});
       await page.locator('header.nav').screenshot({path:path.join(shots,`navbar-${width}.png`)});
     }
@@ -317,6 +322,7 @@ try {
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Mobile navigation' });
     await dialog.waitFor();
+    assert.equal(await dialog.locator('[data-brand-logo]').getAttribute('src'), await navbarArtwork.getAttribute('src'));
     assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
     assert.equal(await page.evaluate(() => document.body.style.overflow), 'hidden');
     assert.ok(await dialog.getByRole('button', { name: 'Close menu' }).evaluate((element) => element === document.activeElement));

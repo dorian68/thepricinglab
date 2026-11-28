@@ -556,9 +556,9 @@
   .nav-inner{height:70px;max-width:none;padding:0 22px;gap:24px}
   header.nav .brand{gap:10px;font-family:var(--font-sans);white-space:nowrap;min-height:44px}
   .brand-signature{display:block;width:140px;height:auto;aspect-ratio:841/401;flex-shrink:0}
-  header.nav .brand-signature{width:228px;aspect-ratio:auto}
+  header.nav .brand-signature{width:228px;height:44px;aspect-ratio:auto;object-fit:contain;object-position:left center}
   .mobile-drawer .brand{min-height:44px}
-  .mobile-drawer .brand-signature-horizontal{width:min(228px,calc(100vw - 120px));aspect-ratio:auto}
+  .mobile-drawer .brand-signature{width:min(228px,calc(100vw - 120px));height:44px;aspect-ratio:auto;object-fit:contain;object-position:left center}
   header.nav .nav-link{color:#b3b9c3}
   header.nav .nav-link:hover,header.nav .nav-link.active{color:var(--brand-paper)}
   header.nav .nav-signup{background:var(--brand-red);color:#fdfcfb}

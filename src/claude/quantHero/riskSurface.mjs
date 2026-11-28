@@ -106,8 +106,8 @@ function drawGround(ctx, width, height, project, contours) {
   ctx.fillRect(0, 0, width, height);
 
   bloom(ctx, width * .35, height * .69, width * .38, 'rgba(29,58,91,.29)', .43);
-  bloom(ctx, ...project(.5, .18), width * .29, 'rgba(182,15,46,.49)', .53);
-  bloom(ctx, ...project(.5, .72), width * .41, 'rgba(159,20,48,.35)', .29);
+  bloom(ctx, ...project(.5, .18), width * .29, 'rgba(212,13,36,.57)', .53);
+  bloom(ctx, ...project(.5, .72), width * .41, 'rgba(172,12,32,.43)', .29);
   bloom(ctx, width * .95, height * .54, width * .24, 'rgba(35,58,95,.39)', .58);
 
   const gridLight = ctx.createLinearGradient(0, height * .43, width, height * .83);
@@ -130,7 +130,7 @@ function drawGround(ctx, width, height, project, contours) {
   shadow.addColorStop(1, 'transparent');
   ctx.fillStyle = shadow;
   ctx.fillRect(0, 0, width, height * .60);
-  drawContours(ctx, contours.slice(0, 5), project, level => `rgba(255,50,75,${.20 + level * .52})`, true);
+  drawContours(ctx, contours.slice(0, 5), project, level => `rgba(255,36,59,${.23 + level * .57})`, true);
 }
 
 function faceColor(a, b, c, d, v, u) {
@@ -140,13 +140,13 @@ function faceColor(a, b, c, d, v, u) {
   const inverseNormalLength = 1 / Math.hypot(dx, dz, 1);
   const key = clamp((dx * .52 + dz * .39 + .76) * inverseNormalLength);
   const specular = clamp((dx * .69 - dz * .26 + .67) * inverseNormalLength) ** 14;
-  const heat = clamp(value / .56) ** .55;
+  const heat = clamp(value / .50) ** .51;
   const energy = heat * (.63 + key * .42 + specular * .23);
   const twilight = .73 + .27 * v;
   const proximity = 1 - Math.abs(u - .5) * 2;
-  const red = Math.round(Math.min(255, (8 + heat * 22 + energy * 160 + specular * heat * 22) * twilight));
-  const green = Math.round((12 + (1 - heat) * 11 + energy * 25 + specular * heat * 17) * twilight);
-  const blue = Math.round((25 + (1 - heat) * 17 + energy * 24 + (1 - proximity) * 8) * twilight);
+  const red = Math.round(Math.min(255, (8 + heat * 30 + energy * 195 + specular * heat * 24) * twilight));
+  const green = Math.round((12 + (1 - heat) * 11 + energy * 14 + specular * heat * 15) * twilight);
+  const blue = Math.round((23 + (1 - heat) * 19 + energy * 15 + (1 - proximity) * 8) * twilight);
   return `rgba(${red},${green},${blue},${.54 + heat * .43})`;
 }
 
@@ -174,14 +174,14 @@ function drawWires(ctx, points, width, mobile) {
     const warmth = (1 - j / timeSteps) * .40;
     const light = ctx.createLinearGradient(0, 0, width, 0);
     light.addColorStop(0, 'rgba(100,151,207,.29)');
-    light.addColorStop(.38, 'rgba(218,65,101,.45)');
-    light.addColorStop(.69, `rgba(255,94,128,${.35 + warmth})`);
+    light.addColorStop(.38, 'rgba(234,43,72,.47)');
+    light.addColorStop(.69, `rgba(255,57,80,${.44 + warmth})`);
     light.addColorStop(1, 'rgba(137,150,193,.41)');
     stroke(ctx, points[j], light, j === 0 ? .95 : .66);
   }
   for (let i = 0; i <= spotSteps; i += mobile ? 5 : 3) {
     const heat = clamp(1 - Math.abs(i / spotSteps - .5) * 5);
-    stroke(ctx, points.map((row) => row[i]), `rgba(${Math.round(100 + 142 * heat)},${Math.round(145 - 70 * heat)},${Math.round(184 - 84 * heat)},${.26 + heat * .27})`, .66);
+    stroke(ctx, points.map((row) => row[i]), `rgba(${Math.round(100 + 154 * heat)},${Math.round(145 - 99 * heat)},${Math.round(184 - 109 * heat)},${.26 + heat * .36})`, .66);
   }
 }
 
@@ -189,26 +189,26 @@ function drawEmission(ctx, width, height, points, tip, base, mobile) {
   const ridge = points.map((row) => row[spotSteps / 2]);
   const warmLight = ctx.createLinearGradient(0, tip[1], 0, height);
   warmLight.addColorStop(0, '#fff1e9');
-  warmLight.addColorStop(.19, '#ff6e69');
-  warmLight.addColorStop(.54, '#ff514e');
-  warmLight.addColorStop(.78, 'rgba(255,55,64,.68)');
+  warmLight.addColorStop(.16, '#ff6252');
+  warmLight.addColorStop(.46, '#ff382e');
+  warmLight.addColorStop(.78, 'rgba(255,36,51,.86)');
   warmLight.addColorStop(1, 'rgba(255,50,73,0)');
   const crest = points[0].slice(spotSteps / 2 - 27, spotSteps / 2 + 28);
   const crestLight = ctx.createLinearGradient(tip[0] - width * .10, 0, tip[0] + width * .10, 0);
   crestLight.addColorStop(0, 'rgba(255,37,65,0)');
-  crestLight.addColorStop(.36, 'rgba(255,60,83,.67)');
+  crestLight.addColorStop(.34, 'rgba(255,43,66,.83)');
   crestLight.addColorStop(.5, '#fff3e8');
-  crestLight.addColorStop(.64, 'rgba(255,89,103,.75)');
+  crestLight.addColorStop(.66, 'rgba(255,58,67,.87)');
   crestLight.addColorStop(1, 'rgba(255,37,65,0)');
 
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.globalCompositeOperation = 'screen';
-  ctx.shadowColor = '#f92446';
-  ctx.shadowBlur = mobile ? 17 : 35;
-  stroke(ctx, ridge, 'rgba(211,27,54,.42)', 8);
-  stroke(ctx, crest, crestLight, 3.7);
+  ctx.shadowColor = '#ff1735';
+  ctx.shadowBlur = mobile ? 19 : 39;
+  stroke(ctx, ridge, 'rgba(246,22,45,.62)', mobile ? 7 : 10);
+  stroke(ctx, crest, crestLight, 4.2);
   ctx.shadowBlur = 5;
   for (const offset of [-7, 7]) {
     const filament = points.map((row) => row[spotSteps / 2 + offset]);
@@ -216,11 +216,11 @@ function drawEmission(ctx, width, height, points, tip, base, mobile) {
     stroke(ctx, filament, warmLight, .79);
   }
   ctx.globalAlpha = 1;
-  stroke(ctx, ridge, warmLight, 1.6);
+  stroke(ctx, ridge, warmLight, mobile ? 1.9 : 2.35);
   stroke(ctx, crest, crestLight, 1.1);
-  bloom(ctx, ...base, width * .15, 'rgba(236,33,62,.27)', .37);
-  bloom(ctx, ...tip, mobile ? 39 : 62, 'rgba(194,15,44,.46)');
-  bloom(ctx, ...tip, mobile ? 14 : 23, 'rgba(255,98,101,.80)');
+  bloom(ctx, ...base, width * .16, 'rgba(248,25,53,.37)', .37);
+  bloom(ctx, ...tip, mobile ? 42 : 69, 'rgba(228,12,36,.60)');
+  bloom(ctx, ...tip, mobile ? 15 : 24, 'rgba(255,73,74,.84)');
   bloom(ctx, ...tip, 5, '#fff2db');
   ctx.restore();
 }
@@ -271,9 +271,9 @@ export function drawRiskSurface(ctx, width, height) {
   drawWires(ctx, points, width, mobile);
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  ctx.shadowColor = 'rgba(230,43,63,.52)';
+  ctx.shadowColor = 'rgba(247,27,52,.63)';
   ctx.shadowBlur = mobile ? 5 : 9;
-  drawContours(ctx, contours, project, (level) => `rgba(255,111,117,${.30 + .43 * level})`);
+  drawContours(ctx, contours, project, (level) => `rgba(255,67,75,${.34 + .47 * level})`);
   ctx.restore();
   drawEmission(ctx, width, height, points, tip, base, mobile);
   showGrain(ctx, width, height);

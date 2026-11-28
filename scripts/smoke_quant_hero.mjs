@@ -17,8 +17,9 @@ let serverError = '';
 preview.stderr.on('data', chunk => { serverError += chunk; });
 preview.on('error', error => { serverError += error.message; });
 
-const hidden = { id: 'hidden-risk', heading: /What does your hedge actually protect\?/ };
-const market = { id: 'market-smile', heading: /The market is pricing a story\./ };
+// Lower bounds between the previous palette and the stronger red render on all tested viewports.
+const hidden = { id: 'hidden-risk', heading: /What does your hedge actually protect\?/, redChromaFloor: 130_000 };
+const market = { id: 'market-smile', heading: /The market is pricing a story\./, redChromaFloor: 100_000 };
 const viewports = [[1920, 1080], [1440, 900], [1280, 720], [768, 1024], [390, 844]];
 const sceneKey = 'tpl.quantHero.nextScene.v1';
 const results = { viewports: [], steps: [] };
@@ -96,16 +97,20 @@ async function readCanvas(canvas) {
     const { data } = context.getImageData(0, 0, buffer.width, buffer.height);
     let painted = 0;
     let raspberry = 0;
+    let redChroma = 0;
     for (let i = 0; i < data.length; i += 4) {
       const red = data[i];
       const green = data[i + 1];
       const blue = data[i + 2];
       const alpha = data[i + 3];
-      if (alpha > 32 && Math.max(red, green, blue) > 30) painted += 1;
-      if (alpha > 32 && red > 125 && red > 1.35 * Math.max(green, blue)) raspberry += 1;
+      if (alpha <= 32) continue;
+      const other = Math.max(green, blue);
+      if (Math.max(red, other) > 30) painted += 1;
+      if (red > 125 && red > 1.35 * other) raspberry += 1;
+      redChroma += Math.max(0, red - other) * alpha / 255;
     }
     const { width, height } = element.getBoundingClientRect();
-    return { painted, raspberry, backingWidth: element.width, backingHeight: element.height, cssWidth: width, cssHeight: height };
+    return { painted, raspberry, redChroma: Math.round(redChroma), backingWidth: element.width, backingHeight: element.height, cssWidth: width, cssHeight: height };
   });
 }
 
@@ -138,6 +143,8 @@ async function inspectScene(page, hero, scene, viewport) {
   const [headingBox, paint] = await Promise.all([heading.boundingBox(), readCanvas(canvas)]);
   assertInViewport(headingBox, viewport, `${label} title`);
   assert.ok(paint.cssHeight > 150 && paint.painted > 250 && paint.raspberry > 8, `${label} surface is blank or lacks its focal color: ${JSON.stringify(paint)}`);
+  const redChromaFloor = scene === market && viewport.width < 900 ? 48_000 : scene.redChromaFloor;
+  assert.ok(paint.redChroma >= redChromaFloor, `${label} red chroma ${paint.redChroma} is below ${redChromaFloor}`);
   assert.ok(paint.backingWidth / paint.cssWidth <= 2.05 && paint.backingHeight / paint.cssHeight <= 2.05, `${label} canvas pixel ratio exceeds 2`);
   return { scene: scene.id, heading: headingBox, canvas: paint, screenshot: `${label}.png` };
 }
