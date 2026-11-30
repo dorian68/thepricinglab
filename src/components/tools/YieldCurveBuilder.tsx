@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,7 +13,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { ComparisonLineChart, LineChart } from '@/components/ui/chart';
+import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import ToolInput from './ToolInput';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -21,6 +21,7 @@ import {
   YIELD_CURVE_VERSION,
   buildYieldCurve,
   createYieldCurveExport,
+  interpolateLogDiscountFactor,
   parseYieldCurveCsv,
 } from '@/lib/yieldCurve.mjs';
 import ToolPageLayout from './ToolPageLayout';
@@ -193,6 +194,8 @@ const YieldCurveBuilder: React.FC = () => {
   const [error, setError] = useState('');
   const [history, setHistory] = useState<CurveHistoryItem[]>([]);
   const [activeResultTab, setActiveResultTab] = useState('curve');
+  const [pickedTime, setPickedTime] = useState<number | null>(null);
+  const [focusedRowId, setFocusedRowId] = useState<number | null>(null);
 
   const invalidateResult = () => {
     setResult(null);
@@ -201,7 +204,7 @@ const YieldCurveBuilder: React.FC = () => {
 
   const updateRow = (id: number, patch: Partial<EditableInstrument>) => {
     setRows((current) => current.map((row) => row.id === id ? { ...row, ...patch } : row));
-    setDataSource((current) => current.startsWith('User CSV:') ? `${current} — edited` : 'User-edited deterministic reference curve');
+    setDataSource((current) => current.startsWith('User CSV:') ? current.replace(/(?: — edited)?$/, ' — edited') : 'User-edited deterministic reference curve');
     invalidateResult();
   };
 
@@ -298,6 +301,49 @@ const YieldCurveBuilder: React.FC = () => {
     invalidateResult();
   };
 
+  const focusedRow = rows.find((row) => row.id === focusedRowId) ?? rows[0];
+  const selectedNode = result?.curve.find((node) => node.time === pickedTime)
+    ?? result?.curve.find((node) => node.source === 'market-pillar');
+  const sourceQuote = result?.repricing.find((item) => item.instrumentId === selectedNode?.instrumentId);
+  const curveRows = useMemo(() => {
+    if (!result || !result.curve.length) return [];
+    const anchors = [{ time: 0, discountFactor: 1, instrumentId: 'origin' }, ...result.anchors];
+    return [{
+      time: 0,
+      zeroContinuous: null,
+      forwardContinuous: result.curve[0].forwardContinuous * 100,
+      discountFactor: 1,
+      node: null,
+    }, ...result.curve.flatMap((node) => [1, 2, 3, 4].map((step) => {
+      const time = step === 4 ? node.time : node.intervalStart + node.intervalYears * step / 4;
+      const df = step === 4 ? node.discountFactor : interpolateLogDiscountFactor(time, anchors);
+      return {
+        time,
+        zeroContinuous: step === 4 ? node.zeroContinuous * 100 : -Math.log(df) / time * 100,
+        forwardContinuous: node.forwardContinuous * 100,
+        discountFactor: df,
+        node: step === 4 ? node : null,
+      };
+    }))];
+  }, [result]);
+  const editSourceQuote = () => {
+    if (!sourceQuote) return;
+    const row = rows.find((item, index) => `${item.type}-${index + 1}` === sourceQuote.instrumentId);
+    if (!row) return;
+    setFocusedRowId(row.id);
+    const inputId = window.matchMedia('(max-width: 767px)').matches ? 'curve-focused-quote' : `curve-quote-${row.id}`;
+    requestAnimationFrame(() => document.getElementById(inputId)?.focus());
+  };
+  const plotNode = ({ cx, cy, payload }: { cx?: number; cy?: number; payload?: { node?: CurveNode | null } }) => {
+    const node = payload?.node;
+    if (!node) return <g />;
+    const pillar = node.source === 'market-pillar';
+    const selected = node.time === selectedNode?.time;
+    return <circle key={node.time} cx={cx} cy={cy} r={selected ? 5 : 3.2} fill={pillar ? '#ff3654' : '#101820'}
+      stroke={selected ? '#f8f9fb' : pillar ? '#ff3654' : '#8faec5'} strokeWidth="1.5" className="cursor-pointer"
+      onClick={() => setPickedTime(node.time)} />;
+  };
+
   return (
     <ToolPageLayout
       title="Yield Curve Builder"
@@ -388,6 +434,18 @@ const YieldCurveBuilder: React.FC = () => {
             </div>
           </div>
 
+          {focusedRow && <div className="mt-5 space-y-3 border-y py-4 md:hidden">
+            <label className="block text-xs text-muted-foreground">Edit one market quote
+              <select aria-label="Instrument for focused quote editing" value={focusedRow.id} onChange={(event) => setFocusedRowId(Number(event.target.value))}
+                className="mt-1 block w-full min-w-0 rounded-md border border-input bg-background px-2 py-2 text-sm text-foreground">
+                {rows.map((row) => <option key={row.id} value={row.id}>{row.type.toUpperCase()} · {row.maturityYears}y</option>)}
+              </select>
+            </label>
+            <label className="block text-xs text-muted-foreground">{focusedRow.type === 'future' ? 'Future price (price points)' : 'Quoted rate (%)'}
+              <ToolInput id="curve-focused-quote" aria-label="Focused quote amount" type="number" step={focusedRow.type === 'future' ? '0.01' : '0.001'}
+                value={focusedRow.quoteValue} onChange={(event) => updateRow(focusedRow.id, { quoteValue: event.target.value })} />
+            </label>
+          </div>}
           <div className="mt-5 overflow-x-auto rounded-md border border-border">
             <Table className="min-w-[860px]">
               <TableHeader>
@@ -452,6 +510,7 @@ const YieldCurveBuilder: React.FC = () => {
                       <TableCell>
                         <div className="relative min-w-[150px]">
                           <ToolInput
+                            id={`curve-quote-${row.id}`}
                             type="number"
                             step={isFuture ? '0.01' : '0.001'}
                             value={row.quoteValue}
@@ -594,36 +653,61 @@ const YieldCurveBuilder: React.FC = () => {
               </TabsList>
 
               <TabsContent value="curve" className="space-y-4 pt-4">
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <div className="rounded-md border border-border p-3">
-                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">Continuous zero vs interval forward</h3>
-                    <div className="h-64">
-                      <ComparisonLineChart
-                        data={result.curve.map((node) => ({
-                          x: node.time,
-                          market: node.zeroContinuous * 100,
-                          model: node.forwardContinuous * 100,
-                        }))}
-                        xLabel="Maturity (years)"
-                        yLabel="Rate (%)"
-                        marketLabel="Zero cont."
-                        modelLabel="Forward cont."
-                      />
-                    </div>
+                <figure className="min-w-0 border-y py-4" data-yield-curve-nodal-figure="true">
+                  <figcaption className="space-y-1">
+                    <h3 className="text-xl font-semibold">Continuous zero vs interval forward</h3>
+                    <p className="text-xs text-muted-foreground">Rate (%) by maturity in years. Filled dots are market pillars; open dots are interpolated cash-flow nodes. Forwards are constant on each log-discount interval.</p>
+                  </figcaption>
+                  <div className="mt-4 h-[280px] sm:h-[340px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={curveRows} margin={{ left: 0, right: 12, bottom: 8 }} syncId="curve-nodes" syncMethod="value">
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                        <XAxis type="number" dataKey="time" domain={[0, 'dataMax']} tickFormatter={(value) => `${value}y`} />
+                        <YAxis domain={['auto', 'auto']} width={52} unit="%" />
+                        <Tooltip labelFormatter={(value) => `${Number(value).toFixed(4)} years`} formatter={(value: number) => `${formatNumber(value, 4)}%`} />
+                        <Legend />
+                        <Line type="stepBefore" dataKey="forwardContinuous" name="Interval forward" stroke="#8faec5" strokeWidth={1.6} dot={false} isAnimationActive={false} />
+                        <Line type="linear" dataKey="zeroContinuous" name="Continuous zero" stroke="#ff3654" strokeWidth={2} dot={plotNode} isAnimationActive={false} />
+                        {selectedNode && <ReferenceLine x={selectedNode.time} stroke="#8faec5" strokeDasharray="3 4" />}
+                      </LineChart>
+                    </ResponsiveContainer>
                   </div>
-                  <div className="rounded-md border border-border p-3">
-                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">Discount factors</h3>
-                    <div className="h-64">
-                      <LineChart
-                        data={result.curve.map((node) => ({ x: node.time, y: node.discountFactor }))}
-                        xLabel="Maturity (years)"
-                        yLabel="DF"
-                        color="#22c55e"
-                        animate={false}
-                      />
-                    </div>
+                  {selectedNode && <div className="my-4 space-y-3 border-y py-4">
+                    <label className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">Inspect curve node
+                      <select className="rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground" value={selectedNode.time} onChange={(event) => setPickedTime(Number(event.target.value))}>
+                        {result.curve.map((node) => <option key={node.time} value={node.time}>{node.time}y · {node.source === 'market-pillar' ? 'market pillar' : 'cash-flow node'}</option>)}
+                      </select>
+                    </label>
+                    <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs" aria-label="Selected node values">
+                      <div><dt className="text-muted-foreground">Discount factor</dt><dd className="font-mono">{formatNumber(selectedNode.discountFactor, 8)}</dd></div>
+                      <div><dt className="text-muted-foreground">Zero</dt><dd className="font-mono">{formatPercent(selectedNode.zeroContinuous)}</dd></div>
+                      <div><dt className="text-muted-foreground">Forward · {selectedNode.intervalLabel}</dt><dd className="font-mono">{formatPercent(selectedNode.forwardContinuous)}</dd></div>
+                      {sourceQuote && <>
+                        <div><dt className="text-muted-foreground">Source · {sourceQuote.type.toUpperCase()}</dt><dd className="font-mono">
+                          {sourceQuote.type === 'future' ? (sourceQuote.marketFuturePrice === undefined ? '—' : `${formatNumber(sourceQuote.marketFuturePrice, 4)} price points`) : formatPercent(sourceQuote.marketQuote)}
+                        </dd></div>
+                        <div><dt className="text-muted-foreground">Quote residual</dt><dd className="font-mono">{formatBp(sourceQuote.quoteResidual)}</dd></div>
+                        <div><dt className="text-muted-foreground">PV residual</dt><dd className="font-mono">{formatResidual(sourceQuote.pvResidual)}</dd></div>
+                      </>}
+                    </dl>
+                    {sourceQuote
+                      ? <Button type="button" size="sm" variant="outline" onClick={editSourceQuote}>Edit source quote</Button>
+                      : <p className="text-xs text-muted-foreground">Interpolated by the existing log-linear discount convention between market pillars.</p>}
+                  </div>}
+                  <h3 className="font-semibold">Discount factors</h3>
+                  <div className="mt-3 h-[200px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={curveRows} margin={{ left: 0, right: 12, bottom: 8 }} syncId="curve-nodes" syncMethod="value">
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                        <XAxis type="number" dataKey="time" domain={[0, 'dataMax']} tickFormatter={(value) => `${value}y`} />
+                        <YAxis domain={['auto', 'auto']} width={52} tickFormatter={(value) => formatNumber(value, 3)} />
+                        <Tooltip labelFormatter={(value) => `${Number(value).toFixed(4)} years`} formatter={(value: number) => formatNumber(value, 8)} />
+                        <Line type="linear" dataKey="discountFactor" name="Discount factor" stroke="#8faec5" strokeWidth={2} dot={plotNode} isAnimationActive={false} />
+                        {selectedNode && <ReferenceLine x={selectedNode.time} stroke="#8faec5" strokeDasharray="3 4" />}
+                      </LineChart>
+                    </ResponsiveContainer>
                   </div>
-                </div>
+                </figure>
                 <div className="overflow-x-auto rounded-md border border-border">
                   <Table className="min-w-[980px]">
                     <TableHeader>

@@ -41,6 +41,8 @@ import {
 import ToolPageLayout from './ToolPageLayout';
 import { readPayoffPreset } from '@/lib/interviewToolContext.mjs';
 import { uncoverFormControl } from '@/lib/scrollVisibility.mjs';
+import PayoffExplorer from './PayoffExplorer';
+import './PayoffEditorial.css';
 
 type OptionType = 'call' | 'put';
 type Side = 'long' | 'short';
@@ -170,8 +172,12 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
   const [busy, setBusy] = useState(false);
   const [showGross, setShowGross] = useState(true);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [selectedLegId, setSelectedLegId] = useState<string | null>(null);
+  const [showMobileTable, setShowMobileTable] = useState(false);
+  const [preview, setPreview] = useState<{ key: string; value: StrategyResult | null; error: string | null }>({ key: '', value: null, error: null });
   const nextId = useRef(1);
   const nextRun = useRef(1);
+  const inputRevision = useRef(0);
   useEffect(()=>{
     if(!result)return;
     const frame=requestAnimationFrame(()=>uncoverFormControl(document.querySelector('[data-payoff-strategy-lab]')));
@@ -179,6 +185,7 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
   },[result]);
 
   const invalidate = (action: () => void) => {
+    inputRevision.current += 1;
     action();
     setResult(null);
     setError(null);
@@ -191,6 +198,17 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
     riskFreeRate: riskFreeRatePercent / 100,
     dividendYield: dividendYieldPercent / 100,
   }), [spot, volatilityPercent, maturityDays, riskFreeRatePercent, dividendYieldPercent]);
+
+  const previewKey = JSON.stringify({ spot, volatility: volatilityPercent / 100, timeToMaturity: maturityDays / 365, riskFreeRate: riskFreeRatePercent / 100, dividendYield: dividendYieldPercent / 100, currency, contractMultiplier, gridPoints: 401, legs });
+  useEffect(() => {
+    let active = true;
+    analyzePayoffStrategy(JSON.parse(previewKey)).then((value: StrategyResult) => {
+      if (active) setPreview({ key: previewKey, value, error: null });
+    }).catch((caught: unknown) => {
+      if (active) setPreview({ key: previewKey, value: null, error: caught instanceof Error ? caught.message : 'Check strategy inputs.' });
+    });
+    return () => { active = false; };
+  }, [previewKey]);
 
   const modelPremium = (leg: LegInput) => {
     try {
@@ -236,6 +254,7 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
   });
 
   const analyze = async () => {
+    const revision = inputRevision.current;
     setBusy(true);
     setError(null);
     setResult(null);
@@ -251,6 +270,7 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
         gridPoints: 401,
         legs,
       }) as StrategyResult;
+      if (revision !== inputRevision.current) return;
       setResult(analysis);
       setHistory((current) => [{
         run: nextRun.current++,
@@ -263,7 +283,7 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
         maxLoss: analysis.bounds.maxLoss.kind === 'unlimited' ? 'Unlimited' : formatMoney(analysis.bounds.maxLoss.amount, analysis.input.currency),
       }, ...current].slice(0, 8));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Strategy analysis failed.');
+      if (revision === inputRevision.current) setError(caught instanceof Error ? caught.message : 'Strategy analysis failed.');
     } finally {
       setBusy(false);
     }
@@ -281,6 +301,23 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
   const resultCurrency = result?.input.currency ?? currency;
   const netPremiumLabel = result ? (result.summary.netEntryPremium >= 0 ? 'Net debit' : 'Net credit') : 'Net premium';
   const netPremiumAmount = result ? Math.abs(result.summary.netEntryPremium) : 0;
+  const selectedLeg = legs.find(leg => leg.id === selectedLegId) || legs[0] || null;
+  const selectedReference = selectedLeg ? modelPremium(selectedLeg) : 0;
+  const legEditor = <>
+    <div className="payoff-studio__editor-heading"><h3>Shape the position.</h3><button type="button" onClick={addLeg} disabled={legs.length >= PAYOFF_STRATEGY_CONTRACT.limits.maxLegs}>+ Add a leg</button></div>
+    <label className="payoff-studio__choose">Selected leg<select aria-label="Studio selected leg" className={selectClassName} value={selectedLeg?.id || ''} onChange={event => setSelectedLegId(event.target.value)}>{legs.map((leg, index) => <option value={leg.id} key={leg.id}>{index + 1} · {leg.side} {leg.quantity}× {leg.type} · K {formatNumber(leg.strike)}</option>)}</select></label>
+    {selectedLeg ? <div className="payoff-studio__fields">
+      <label>Side<select aria-label="Studio leg side" className={selectClassName} value={selectedLeg.side} onChange={event => updateLeg(selectedLeg.id, { side: event.target.value as Side })}><option value="long">Long</option><option value="short">Short</option></select></label>
+      <label>Option<select aria-label="Studio option type" className={selectClassName} value={selectedLeg.type} onChange={event => updateLeg(selectedLeg.id, { type: event.target.value as OptionType })}><option value="call">Call</option><option value="put">Put</option></select></label>
+      <label>Strike · {currency}<ToolInput aria-label="Studio strike" type="number" min="0.000001" step="any" value={selectedLeg.strike} onChange={event => updateLeg(selectedLeg.id, { strike: Number(event.target.value) })}/></label>
+      <label>Quantity · contracts<ToolInput aria-label="Studio quantity" type="number" min="1" step="1" value={selectedLeg.quantity} onChange={event => updateLeg(selectedLeg.id, { quantity: Number(event.target.value) })}/></label>
+      <label className="payoff-studio__premium-source">Premium source<select aria-label="Studio premium source" className={selectClassName} value={selectedLeg.premiumSource} onChange={event => updateLeg(selectedLeg.id, { premiumSource: event.target.value as PremiumSource, manualPremium: event.target.value === 'manual' ? Number(selectedReference.toFixed(6)) : null })}><option value="model">BSM model reference</option><option value="manual">Manual entry</option></select></label>
+      {selectedLeg.premiumSource === 'manual' && <label className="payoff-studio__premium-source">Entry premium · {currency} / unit<ToolInput aria-label="Studio entry premium" type="number" min="0" step="any" value={selectedLeg.manualPremium ?? 0} onChange={event => updateLeg(selectedLeg.id, { manualPremium: Number(event.target.value) })}/></label>}
+      <p className="payoff-studio__reference-value">BSM reference <output>{preview.key === previewKey && preview.value ? formatNumber(selectedReference, 4) : '—'} {currency} / unit</output></p>
+      <button className="payoff-studio__remove" type="button" onClick={() => removeLeg(selectedLeg.id)}>Remove selected leg</button>
+    </div> : <p className="payoff-studio__empty">Add an option leg to build a profile.</p>}
+    <a className="payoff-studio__full-link" href="#payoff-full-lab">Market assumptions &amp; full analysis <span aria-hidden="true">↗</span></a>
+  </>;
 
   return (
     <ToolPageLayout
@@ -302,7 +339,10 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
         { label: 'Model limits', content: 'No live market quote is claimed. The lab excludes early exercise, smile/skew, path dependence, transaction costs, margin and liquidity.' },
       ]}
     >
-      <div data-payoff-strategy-lab="true" className="space-y-6 min-w-0">
+      <div data-payoff-strategy-lab="true" className="payoff-editorial space-y-6 min-w-0">
+        <div className="payoff-studio__presets" aria-label="Strategy presets">{['Bull call spread', 'Long straddle', 'Butterfly', 'Iron condor', 'Naked short call', 'Long call', 'Bear put spread', 'Short strangle'].map(preset => <Button key={preset} variant="ghost" size="sm" onClick={() => loadPreset(preset)}>{preset}</Button>)}</div>
+        <PayoffExplorer analysis={result || (preview.key === previewKey ? preview.value : null)} error={preview.key === previewKey ? preview.error : null} editor={legEditor} selectedLeg={selectedLeg?.id || null}/>
+        <div id="payoff-full-lab" className="payoff-editorial__full-heading"><h2>Full strategy analysis</h2><p>Exact market assumptions, all legs, scenario decomposition and reproducible evidence.</p></div>
         <div className="tool-workspace__columns tool-workspace__columns--portfolio">
           <Card className="h-fit space-y-5 p-5 min-w-0">
             <div className="flex items-start justify-between gap-3">
@@ -354,13 +394,9 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
                 </div>
                 <Button variant="outline" size="sm" onClick={addLeg} disabled={legs.length >= PAYOFF_STRATEGY_CONTRACT.limits.maxLegs}><Plus className="mr-2 h-4 w-4" /> Add leg</Button>
               </div>
-              <div className="flex flex-wrap gap-2" aria-label="Strategy presets">
-                {['Bull call spread', 'Long straddle', 'Butterfly', 'Iron condor', 'Naked short call', 'Long call', 'Bear put spread', 'Short strangle'].map((preset) => (
-                  <Button key={preset} variant="secondary" size="sm" onClick={() => loadPreset(preset)}>{preset}</Button>
-                ))}
-              </div>
               {!legs.length && <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertTitle>No option leg</AlertTitle><AlertDescription>Add at least one validated call or put before analysis.</AlertDescription></Alert>}
-              <div className="overflow-x-auto rounded-md border" data-payoff-leg-table="true">
+              <button type="button" className="payoff-studio__table-toggle" aria-expanded={showMobileTable} onClick={() => setShowMobileTable(!showMobileTable)}>{showMobileTable ? 'Hide all legs table' : 'Show all legs table'}</button>
+              <div className={'payoff-studio__full-table overflow-x-auto rounded-md border' + (showMobileTable ? ' is-mobile-open' : '')} data-payoff-leg-table="true">
                 <Table className="min-w-[900px]">
                   <TableHeader><TableRow>
                     <TableHead className="sticky left-0 z-20 bg-background min-w-[130px]">Leg</TableHead>
@@ -387,7 +423,7 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
                   })}</TableBody>
                 </Table>
               </div>
-              <p className="text-xs text-muted-foreground sm:hidden">Swipe horizontally; the leg identifier stays pinned.</p>
+              <p className="payoff-studio__table-note text-xs text-muted-foreground sm:hidden">Edit one leg in the Studio above, or open the full table; the leg identifier stays pinned.</p>
             <Button variant="finance" size="lg" className="min-h-[44px] w-full" data-payoff-run="true" disabled={busy || legs.length === 0} onClick={() => void analyze()}>
               <BarChart3 className="mr-2 h-4 w-4" /> {busy ? 'Analyzing…' : 'Analyze exact strategy'}
             </Button>

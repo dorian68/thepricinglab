@@ -1,0 +1,13 @@
+.course-gamma-explorer { border-top: 1px solid #2e3745; margin-top: 20px; padding-top: 15px; }
+.course-gamma-explorer h3 { margin: 0 0 8px; font-size: 1.08rem; }
+.course-gamma-explorer p { margin: 4px 0 12px; color: #b7c1ce; font-size: .83rem; line-height: 1.55; }
+.course-gamma-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
+.course-gamma-controls label { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; color: #f8f9fb; font-size: .79rem; }
+.course-gamma-controls label output { color: #b7c1ce; font-family: var(--font-mono, monospace); }
+.course-gamma-controls input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #ff3654; }
+.course-gamma-explorer svg { display: block; width: 100%; height: auto; margin: 7px 0; }
+.course-gamma-explorer svg line { stroke: #536175; }
+.course-gamma-explorer svg polyline { fill: none; stroke: #ff3654; stroke-width: 2; }
+.course-gamma-explorer svg circle { fill: #f8f9fb; }
+.course-gamma-explorer svg text { fill: #b7c1ce; font: 12px var(--font-mono, monospace); }
+.course-gamma-explorer .course-gamma-value strong { color: #f8f9fb; font-family: var(--font-mono, monospace); }

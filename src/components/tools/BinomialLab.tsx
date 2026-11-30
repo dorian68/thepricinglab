@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useToolRegister } from '@/agent/toolControl';
 import { BINOMIAL_ENGINE_VERSION, BINOMIAL_INPUT_SCHEMA, buildBinomialConvergenceCsv, buildBinomialFrontierCsv, buildBinomialJson, normalizeBinomialInput } from '@/lib/binomial.mjs';
 import ToolPageLayout from './ToolPageLayout';
+import BinomialTreeExplorer from './BinomialTreeExplorer';
 
 type OptionType = 'call' | 'put';
 type ExerciseStyle = 'european' | 'american';
@@ -81,7 +82,7 @@ const BinomialLab: React.FC = () => {
         { label: 'Model limits', content: 'Constant volatility, constant rate and continuous dividend yield only. No discrete dividends, smile/skew, jumps, costs, liquidity or margin; inputs are not live market quotes.' },
       ]}
     >
-      <div data-binomial-lab="true" className="space-y-6 min-w-0">
+      <div data-binomial-lab="true" className="qe-lab space-y-6 min-w-0">
         <Card className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Lattice objective</p><h2 className="mt-1 text-lg font-semibold">Exercise-aware option valuation</h2><p className="mt-1 text-sm text-muted-foreground">Measure Q · ACT/365F · user assumptions only</p></div><div className="flex flex-wrap items-center gap-2"><Badge variant="outline">Student</Badge><Button size="sm" variant="outline" onClick={() => preset('put')}>American put</Button><Button size="sm" variant="outline" onClick={() => preset('dividend-call')}>Dividend call</Button><Button size="sm" variant="outline" onClick={() => preset('european')}>European benchmark</Button></div></div></Card>
 
         <div className="tool-workspace__columns">
@@ -113,6 +114,7 @@ const BinomialLab: React.FC = () => {
             {!result && !busy && <Card className="flex min-h-[430px] items-center justify-center p-8 text-center"><div className="max-w-lg"><GitBranch className="mx-auto h-10 w-10 text-primary" /><h2 className="mt-4 text-xl font-semibold">An exercise decision you can inspect</h2><p className="mt-2 text-sm text-muted-foreground">Start with the American put, then compare a high-dividend call and a European benchmark. The first six retained tree levels expose intrinsic and continuation value; the full exercise frontier spans all dates.</p></div></Card>}
             {busy && <Card className="flex min-h-[430px] items-center justify-center p-8"><div className="text-center"><Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" /><p className="mt-3 text-sm text-muted-foreground">Running {steps.toLocaleString()} backward-induction steps locally…</p></div></Card>}
             {result && <div data-binomial-results="true" className="tool-workspace__report space-y-5">
+              <BinomialTreeExplorer key={result.analysisId} result={result}/>
               <Card className="p-5"><div className="flex min-w-0 flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">{result.input.exerciseStyle} {result.input.optionType} · {result.input.steps} steps · {result.input.position} {result.input.quantity}×{result.input.contractMultiplier}</p><h2 className="mt-1 text-xl font-semibold">{money(result.valuation.pricePerUnit, resultCurrency)} per unit</h2><p className="mt-1 text-sm text-muted-foreground">Position value {money(result.valuation.positionValue, resultCurrency, 2)}</p></div><Badge variant="outline" className="max-w-full whitespace-normal break-all text-left font-mono text-[10px] leading-4 sm:text-xs">SHA-256 {result.analysisId}</Badge></div><div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[['Early-exercise premium', money(result.valuation.earlyExercisePremiumPerUnit, resultCurrency)], ['European same-tree', money(result.valuation.europeanPricePerUnit, resultCurrency)], ['Black-Scholes benchmark', money(result.valuation.blackScholesBenchmark, resultCurrency)], ['N vs N−1 gap', money(result.valuation.adjacentStepGap, resultCurrency)]].map(([label, value]) => <div key={label} className="rounded-md border bg-secondary/10 p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 font-mono text-sm font-semibold">{value}</p></div>)}</div></Card>
 
               <Tabs defaultValue="overview"><TabsList className="h-auto w-full justify-start overflow-x-auto"><TabsTrigger value="overview">Convergence</TabsTrigger><TabsTrigger value="exercise">Exercise</TabsTrigger><TabsTrigger value="greeks">Greeks</TabsTrigger><TabsTrigger value="audit">Node audit</TabsTrigger></TabsList>

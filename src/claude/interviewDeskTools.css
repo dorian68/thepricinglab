@@ -136,6 +136,21 @@
 .idt-formulas section:last-child { margin-bottom: 0; padding-bottom: 0; border: 0; }
 .idt-workspace .idt-formulas h3 { margin: 0 0 10px; font-size: 14px; line-height: 1.5; font-weight: 600; }
 .idt-workspace .idt-formulas p { margin: 10px 0 0; color: #a7bac9; font-size: 11px; line-height: 1.75; }
+.idt-formula-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 20px; }
+.idt-formula-filters label, .idt-expression label { display: grid; gap: 5px; min-width: 0; color: #d3dde8; font-size: 12px; }
+.idt-formula-filters :is(input, select), .idt-expression input { width: 100%; min-width: 0; border: 1px solid #334456; border-radius: 6px; background: #101923; color: #f8f9fb; color-scheme: dark; font: inherit; padding: 8px; }
+.idt-formula-domain { color: #ff9aab; font-size: 10px; margin-bottom: 5px; }
+.idt-formula-expression { overflow-x: auto; font-size: .78rem; min-width: 0; }
+.idt-formulas .idt-formula-expression .katex-display { text-align: left; margin: .55rem 0; }
+.idt-formulas strong { color: #e9f1fb; }
+.idt-expression { padding-bottom: 15px; border-bottom: 1px solid #293f4e; }
+.idt-expression input { font-family: var(--font-mono, monospace); }
+.idt-expression-history { margin-top: 10px; font-size: 11px; }
+.idt-expression-history summary { cursor: pointer; color: #a7bac9; }
+.idt-expression-history ul { list-style: none; padding: 0; }
+.idt-expression-history li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; overflow-wrap: anywhere; }
+.idt-expression-history button { text-align: left; }
+.idt-operation-heading { margin: 14px 0 7px; color: #d3dde8; font-size: 12px; }
 @container idt-tools (max-width: 360px) {
   .idt-tools-line { gap: 8px; margin-inline: 2px; }
   .idt-tabs { gap: 3px; }

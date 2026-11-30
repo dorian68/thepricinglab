@@ -156,6 +156,85 @@ const formatPercent = (value: number, digits = 2) => `${(value * 100).toFixed(di
 const formatVariance = (value: number) => value === 0 ? '0' : value.toExponential(5);
 const formatReturn = (value: number | null) => value === null ? 'seed' : `${(value * 100).toFixed(3)}%`;
 
+const OBSERVATION_PAGE = 64;
+
+function OhlcFigure({ observations, sessions }: { observations: Observation[]; sessions: number }) {
+  const [offset, setOffset] = useState(0);
+  const [chosenDate, setChosenDate] = useState<string | null>(null);
+  const last = observations.length - offset * OBSERVATION_PAGE;
+  const first = Math.max(0, last - OBSERVATION_PAGE);
+  const rows = observations.slice(first, last);
+  const chosen = rows.find((row) => row.date === chosenDate) ?? rows.at(-1)!;
+  const lower = Math.min(...rows.map((row) => row.low));
+  const upper = Math.max(...rows.map((row) => row.high));
+  const tolerance = Math.max((upper - lower) * 0.07, lower * 0.001);
+  const low = lower - tolerance, high = upper + tolerance;
+  const y = (price: number) => 248 - 219 * (price - low) / (high - low);
+  const spacing = 600 / rows.length;
+  const x = (index: number) => 66 + spacing * (index + 0.5);
+  const width = Math.min(20, spacing * 0.57);
+  const price = (value: number) => value.toLocaleString('en-US', { maximumSignificantDigits: 8 });
+  const axisPrice = (value: number) => Math.abs(value) >= 1e4 || Math.abs(value) < 1e-3
+    ? value.toExponential(2)
+    : Number(value.toPrecision(5)).toString();
+  return (
+    <figure className="min-w-0 border-y py-5" data-realized-vol-ohlc="true">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="text-xl font-semibold">Observed OHLC</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Rows {first + 1}–{last} of {observations.length} · {rows[0].date} to {rows.at(-1)!.date}</p>
+        </div>
+        {observations.length > OBSERVATION_PAGE && <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" type="button" disabled={first === 0} onClick={() => setOffset(offset + 1)}>Earlier observations</Button>
+          <Button size="sm" variant="outline" type="button" disabled={offset === 0} onClick={() => setOffset(offset - 1)}>Later observations</Button>
+        </div>}
+      </div>
+      <svg viewBox="0 0 686 286" className="mt-3 block w-full min-w-0" role="img" aria-label="Candlestick plot of observed open, high, low and close; flagged rows are marked above">
+        {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
+          const value = low + (high - low) * fraction;
+          return <g key={fraction}>
+            <path d={`M66 ${y(value)}H669`} stroke="#8292a6" strokeOpacity=".3" strokeDasharray="3 4"/>
+            <text x="58" y={y(value) + 5} textAnchor="end" className="fill-muted-foreground font-mono" fontSize="14">{axisPrice(value)}</text>
+          </g>;
+        })}
+        <path d={`M${x(rows.indexOf(chosen))} 12V251`} stroke="#f8f9fb" strokeOpacity=".45" strokeDasharray="4 4"/>
+        {rows.map((row, index) => {
+          const color = row.close >= row.open ? '#87b8c5' : '#ff4964';
+          const top = y(Math.max(row.open, row.close));
+          return <g key={row.date} className="cursor-pointer" onClick={() => setChosenDate(row.date)}>
+            <title>{row.date} · open {row.open} · high {row.high} · low {row.low} · close {row.close}</title>
+            <path d={`M${x(index)} ${y(row.high)}V${y(row.low)}`} stroke={color} strokeWidth="1.5"/>
+            <rect x={x(index) - width / 2} y={top} width={width} height={Math.max(1.3, Math.abs(y(row.open) - y(row.close)))} fill={color}/>
+            {row.flags.length > 0 && <circle cx={x(index)} cy="14" r="3" fill="#f3a965"/>}
+          </g>;
+        })}
+        <g className="fill-muted-foreground font-mono" fontSize="16">
+          <text x="66" y="273">{rows[0].date}</text>
+          <text x="665" y="273" textAnchor="end">{rows.at(-1)!.date}</text>
+        </g>
+      </svg>
+      <label className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        Inspect observation
+        <select className="rounded-md border border-input bg-background px-2 py-1 text-foreground" value={chosen.date} onChange={(event) => setChosenDate(event.target.value)}>
+          {rows.map((row) => <option key={row.date} value={row.date}>{row.date}</option>)}
+        </select>
+      </label>
+      <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono">
+        {([['Open', chosen.open], ['High', chosen.high], ['Low', chosen.low], ['Close', chosen.close]] as const).map(([label, value]) => (
+          <div className="flex gap-2" key={label}><dt className="text-muted-foreground">{label}</dt><dd>{price(value)}</dd></div>
+        ))}
+      </dl>
+      <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
+        {chosen.closeToCloseReturn === null ? 'Seed row for the first return, with no own return.' : 'Retained in the estimate.'}
+        {chosen.flags.length > 0 && ` Quality flags: ${chosen.flags.join(', ')}.`}
+      </p>
+      <figcaption className="mt-2 text-xs leading-relaxed text-muted-foreground">
+        {observations.length} accepted observations form {sessions} aligned returns. Amber dots mark quality flags; flagged observations stay in the analysis. The chart range is independent of the estimation window.
+      </figcaption>
+    </figure>
+  );
+}
+
 const downloadTextFile = (fileName: string, content: string, mediaType: string) => {
   const blob = new Blob([content], { type: `${mediaType};charset=utf-8` });
   const objectUrl = URL.createObjectURL(blob);
@@ -512,20 +591,22 @@ const RealizedVolatilityLab: React.FC = () => {
                   )}
                 </Card>
 
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-realized-vol-estimators="true">
+                <OhlcFigure key={result.analysisId} observations={result.observations} sessions={result.sessionCount} />
+
+                <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-5" data-realized-vol-estimators="true">
                   {(ESTIMATOR_KEYS as EstimatorKey[]).map((key) => {
                     const estimator = result.estimators[key];
                     return (
-                      <Card key={key} className={`p-4 border-l-2 ${key === 'yangZhang' ? 'bg-emerald-500/5' : ''}`} style={{ borderLeftColor: ESTIMATOR_COLORS[key] }} data-estimator={key}>
+                      <div key={key} className="min-w-0 border-b py-3" style={{ borderBottomColor: ESTIMATOR_COLORS[key] }} data-estimator={key}>
                         <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{estimator.label}</p>
                         <p className="mt-2 text-2xl font-mono font-semibold text-foreground">{formatPercent(estimator.annualizedVolatility)}</p>
                         <p className="mt-1 text-[11px] font-mono text-muted-foreground">daily var {formatVariance(estimator.variance)}</p>
-                      </Card>
+                      </div>
                     );
                   })}
                 </div>
 
-                <Card className="p-5" data-realized-vol-interpretation="true">
+                <section className="border-y py-4" data-realized-vol-interpretation="true">
                   <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                       <h3 className="font-semibold">Which estimator should I read?</h3>
@@ -535,13 +616,13 @@ const RealizedVolatilityLab: React.FC = () => {
                   </div>
                   <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-5">
                     {(ESTIMATOR_KEYS as EstimatorKey[]).map((key) => (
-                      <div key={key} className="rounded-md border border-border bg-secondary/20 p-3" style={{ borderTopColor: ESTIMATOR_COLORS[key] }}>
+                      <div key={key} className="min-w-0 border-l pl-3" style={{ borderLeftColor: ESTIMATOR_COLORS[key] }}>
                         <p className="text-xs font-semibold">{result.estimators[key].label}</p>
                         <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{ESTIMATOR_INTERPRETATION[key]}</p>
                       </div>
                     ))}
                   </div>
-                </Card>
+                </section>
 
                 <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0">
                   <TabsList className="grid h-auto w-full grid-cols-2 lg:grid-cols-4">
@@ -586,7 +667,7 @@ const RealizedVolatilityLab: React.FC = () => {
                             <Tooltip formatter={(value: number) => `${value.toFixed(3)}%`} />
                             <Legend wrapperStyle={{ fontSize: '10px' }} />
                             {visibleEstimatorKeys.map((key) => (
-                              <Line key={key} name={result.estimators[key].label} type="monotone" dataKey={key} stroke={ESTIMATOR_COLORS[key]} strokeWidth={key === 'yangZhang' ? 2.5 : 1.5} dot={chartData.length <= 2} isAnimationActive={false} />
+                              <Line key={key} name={result.estimators[key].label} type="linear" dataKey={key} stroke={ESTIMATOR_COLORS[key]} strokeWidth={key === 'yangZhang' ? 2.5 : 1.5} dot={chartData.length <= 2} isAnimationActive={false} />
                             ))}
                           </LineChart>
                         </ResponsiveContainer>

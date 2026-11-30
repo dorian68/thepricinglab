@@ -103,6 +103,10 @@ import {
 
 const AgentRoomReal = React.lazy(() => import('../agent/AgentRoomReal'));
 const InterviewLab = React.lazy(() => import('./InterviewLab'));
+const InstrumentGallery = React.lazy(() => import('./InstrumentGallery'));
+const RiskInstruments = React.lazy(() => import('./RiskInstruments'));
+const ExerciseDeskWorkbench = React.lazy(() => import('./ExerciseDeskWorkbench'));
+const GammaCourseExplorer = React.lazy(() => import('./GammaCourseExplorer'));
 const NotebookWorkspace = React.lazy(() => import('./NotebookWorkspace'));
 const ServerSurvival = React.lazy(() => import('./ServerSurvival'));
 const ExerciseAttemptPanel = React.lazy(() => import('./ExerciseAttempt'));
@@ -537,6 +541,25 @@ const TOOLS = [
   {id:'volsurface', name:'Volatility Surface Quality & Interpolation Lab', cat:'Visualizers', tier:'student', status:'validated surface engine v1', desc:'Total variance, in-grid interpolation, smile metrics and discrete static-arbitrage diagnostics.', engine:'Total-variance surface v1.0.0', inputs:'dated strike/expiry/volatility grid, forward, interpolation point', conventions:'k=ln(K/F); w=sigma²T; no silent repair', assumptions:'rectangular dated snapshot; no hidden filling or smoothing', limits:'in-grid interpolation only; diagnostics are discrete checks', diagnostics:'vertical, butterfly, calendar and missing-grid flags', evidence:'points/diagnostics CSV plus JSON and run history', courseId:'implied-vol', exerciseId:'smile-fit'},
   {id:'bond', name:'Fixed-Rate Bond Pricing & Risk Lab', cat:'Calculators', tier:'starter', status:'validated bond engine v1', desc:'Clean/dirty pricing, accrued interest, YTM inversion, cash flows, DV01 and exact scenarios.', engine:'Fixed-rate bond v1.0.0', inputs:'coupon, maturity, settlement, yield, frequency, day count, position', conventions:'clean/dirty identity; ACT/ACT ICMA or 30E/360; signed DV01', assumptions:'fixed coupon; declared day-count and settlement convention', limits:'fixed-rate bonds; calendars and credit/liquidity risk excluded', diagnostics:'cash-flow identity, YTM inversion, DV01 and shock residuals', evidence:'cash-flow/scenario CSV plus JSON and run history', courseId:'fixed-income-bonds', exerciseId:'bond-duration'},
   {id:'curve', name:'Yield Curve Builder', cat:'Calculators', tier:'starter', status:'validated engine v1', desc:'Bootstrap deposits, FRAs, adjusted futures and sparse par swaps with exact repricing.', engine:'Mono-curve bootstrap v1', inputs:'dated instruments, quotes, calendars/conventions, interpolation', conventions:'discount factors/log-DF; exact repricing residuals', assumptions:'educational mono-curve and declared interpolation', limits:'no OIS/projection multi-curve or extrapolation', diagnostics:'repricing residuals, DF positivity and forward stability', evidence:'curve JSON/CSV export plus local run history', courseId:'yield-curves', exerciseId:'curve-boot'},
+];
+
+const RISK_TOOLS = [
+  {id:'delta-hedging', name:'Delta Hedging Simulator', cat:'Simulators', tier:'starter', status:'seeded teaching simulator',
+    desc:'Compare discrete hedge schedules on a shared path and inspect the cash ledger.', engine:'Seeded Monte Carlo and Black–Scholes',
+    inputs:'position, spot, strike, expiry, volatility, funding, drift, seed and stock transaction cost',
+    conventions:'European, ACT/365F, continuous funding, USD, proportional stock costs', assumptions:'one synthetic GBM path under P, no dividends',
+    limits:'one vanilla option and one path; fractional shares; no liquidity or margin model', diagnostics:'marked positions, costs and expiry P&L across schedules',
+    evidence:'JSON including the shared path, seed and position ledgers', courseId:'greeks', exerciseId:'options-book-greeks'},
+  {id:'pnl-attribution', name:'P&L Attribution Lab', cat:'Visualizers', tier:'starter', status:'exact repricing and local approximation',
+    desc:'Separate spot, volatility, rate and time contributions from the residual.', engine:'Canonical Black–Scholes',
+    inputs:'option, signed position, spot, rate and volatility changes, elapsed days', conventions:'continuous r and q, ACT/365F, USD, volatility and rate shocks in percentage points',
+    assumptions:'initial Greeks; first order plus the spot Gamma term', limits:'European only; residual includes higher-order and cross-factor effects',
+    diagnostics:'exact revaluation, sum of contributions and residual', evidence:'identified JSON repricing evidence', courseId:'greeks', exerciseId:'options-book-greeks'},
+  {id:'portfolio-greeks', name:'Portfolio Greeks & Risk Aggregator', cat:'Visualizers', tier:'starter', status:'signed position aggregation',
+    desc:'Inspect gross and net sensitivities and reprice the same book after a shock.', engine:'Canonical payoff engine',
+    inputs:'European option positions, shared market assumptions, spot and volatility shocks', conventions:'USD, signed positions, common underlying and maturity',
+    assumptions:'consistent shock and units across the book', limits:'single-currency, single-underlying book with one maturity and multiplier',
+    diagnostics:'gross, net, per-leg sensitivities and scenario P&L', evidence:'JSON for the base and shocked runs', courseId:'greeks', exerciseId:'options-book-greeks'},
 ];
 
 const TIER_BADGE = {
@@ -2898,6 +2921,7 @@ function CourseWrittenLessonExperience({c, language='en', module, writtenLesson,
   const layout = getCourseLayout(courseSlug);
   const tone = layout?.tone || 'blue';
   const showMarket = showMarketOnLesson(courseSlug, writtenLesson.number);
+  const showGamma = c.id === 'greeks' && /gamma/i.test(module.title || '');
   const figureAfter = inlineFormula ? sections.findIndex(section=>section.icon==='activity') : -1;
   return (
     <div className={`course-written-lesson course-written-lesson-cockpit tone-${tone}`}>
@@ -2929,7 +2953,7 @@ function CourseWrittenLessonExperience({c, language='en', module, writtenLesson,
 
       {showMarket && <CourseMarketWidget slug={courseSlug}/>}
 
-      {uiBlocks.length > 0 && (
+      {(uiBlocks.length > 0 || showGamma) && (
         <div className="course-module-uiblocks lesson-widget-lab">
           <div className="row between" style={{marginBottom:12}}>
             <div>
@@ -2940,6 +2964,7 @@ function CourseWrittenLessonExperience({c, language='en', module, writtenLesson,
           </div>
           <div className="course-module-uiblock-grid">
             {uiBlocks.map((block) => <UIBlock key={`${block.number}-${block.type}`} spec={block}/>)}
+            {showGamma && <React.Suspense fallback={null}><GammaCourseExplorer language={language}/></React.Suspense>}
           </div>
         </div>
       )}
@@ -3642,57 +3667,11 @@ function ToolsPage({route}) {
 }
 
 function ToolsIndex() {
-  const cats = ['All Tools','Calculators','Visualizers','Simulators'];
-  const [cat, setCat] = useState('All Tools');
-  const ent = useEntitlement();
-  const filtered = TOOLS.filter(t => cat==='All Tools' || t.cat===cat);
-  return (
-    <div className="container page catalogue-page gallery-catalogue">
-      <PageHead
-        crumb={<><Link to="/">/ home</Link><i>›</i><span>/ tools</span></>}
-        title="Quantitative Tools"
-        sub="Deterministic calculators with editable inputs, formulas, controls and desk interpretation."
-      />
-      <div className="gallery-start">
-        <p>Explore a price, its Greeks and simple scenarios. No account required.</p>
-        <Link to="/tools/bs-pricer" className="btn btn-outline btn-sm">Open Black-Scholes <Icon name="arrow-right" size={14}/></Link>
-      </div>
-      <div className="tabs-bar" role="group" aria-label="Filter tools by category">
-        {cats.map(c=>(
-          <button key={c} aria-pressed={cat===c} className={"tab-btn "+(cat===c?'on':'')} onClick={()=>setCat(c)}>
-            {c} <span className="mute" style={{marginLeft:6}}>{c==='All Tools'?TOOLS.length:TOOLS.filter(t=>t.cat===c).length}</span>
-          </button>
-        ))}
-      </div>
-      <div className="catalogue-grid gallery-tools">
-        {filtered.map(t=>(
-          <Link to={"/tools/"+t.id} key={t.id} className="course-card gallery-tool">
-            <div className="thumb" aria-hidden="true">
-              <ToolThumb id={t.id}/>
-            </div>
-            <div className="body">
-              <div className="meta">
-                <span>{t.cat}</span>
-                <span>·</span>
-                <span>{t.tier==='free'||ent.has(t.tier)?'Available':`${PLAN_LABEL[t.tier] || t.tier} required`}</span>
-              </div>
-              <h3>{t.name}</h3>
-              <div className="desc">{t.desc}</div>
-            </div>
-            <div className="gallery-tool-access">
-              <TierBadge tier={t.tier}/>
-              <div className="foot">
-                <span className="mono mute" style={{fontSize:10.5}}>{t.status}</span>
-                <span className="mono" style={{fontSize:11,color: t.tier!=='free'&&!ent.has(t.tier)?'var(--mute)':'var(--red)'}}>{t.tier!=='free'&&!ent.has(t.tier)?'upgrade':'launch ›'}</span>
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
+  const entitlement = useEntitlement();
+  return <React.Suspense fallback={<div className="container page" role="status">Loading instruments…</div>}>
+    <InstrumentGallery tools={[...TOOLS,...RISK_TOOLS]} entitlement={entitlement} planLabels={PLAN_LABEL}/>
+  </React.Suspense>;
 }
-
 function ToolInputs({title='Inputs', fields, children}) {
   return (
     <div className="panel" style={{padding:18, alignSelf:'start'}}>
@@ -3794,7 +3773,8 @@ function GatedTool({required, name, methodology, children}) {
   return <div className="container page"><ToolHead slug={name.toLowerCase()} name={name} sub="Premium tool."/><LockPanel required={required} what={`The ${name}`}/>{methodology}</div>;
 }
 function ToolDetailPage({id}) {
-  const tool = TOOLS.find(t=>t.id===id);
+  const riskTool = RISK_TOOLS.find(t=>t.id===id);
+  const tool = riskTool || TOOLS.find(t=>t.id===id);
   if (!tool) return <ToolNotFound/>;
   const renderers = {
     'bs-pricer': <React.Suspense fallback={<div className="container page"><div className="panel" style={{padding:28}}><span className="mono mute">Loading canonical Black-Scholes engine…</span></div></div>}><BlackScholesLabTool key={window.location.search}/></React.Suspense>,
@@ -3808,7 +3788,9 @@ function ToolDetailPage({id}) {
     volsurface: <React.Suspense fallback={<div className="container page"><div className="panel" style={{padding:28}}><span className="mono mute">Loading deterministic volatility-surface engine…</span></div></div>}><VolSurfaceLabTool/></React.Suspense>,
   };
   const methodology = <details className="tool-contract-disclosure"><summary>Conventions &amp; engine details</summary><ToolContractPanel tool={tool}/></details>;
-  const content = <ToolWorkspaceContext.Provider value={methodology}>{renderers[id]}</ToolWorkspaceContext.Provider>;
+  const content = riskTool
+    ? <React.Suspense fallback={<div className="container page" role="status">Loading instrument…</div>}><RiskInstruments key={id} instrument={id} methodology={methodology} breadcrumb={<Link to="/tools">Instruments</Link>}/></React.Suspense>
+    : <ToolWorkspaceContext.Provider value={methodology}>{renderers[id]}</ToolWorkspaceContext.Provider>;
   if (tool.tier !== 'free') {
     return <GatedTool required={tool.tier} name={tool.name} methodology={methodology}>{content}</GatedTool>;
   }
@@ -4624,6 +4606,7 @@ function ExerciseDetail({id}) {
 }
 
 function StaticExerciseDetail({ex:original}) {
+  const {user} = useAuth();
   const [tab,setTab] = useState('attempt');
   const [reference,setReference] = useState(null);
   const [referenceError,setReferenceError] = useState('');
@@ -4701,6 +4684,7 @@ function StaticExerciseDetail({ex:original}) {
         </div>
 
         <div className="col exercise-side-stack">
+          <React.Suspense fallback={null}><ExerciseDeskWorkbench key={ex.id} exerciseId={ex.id} category={ex.cat} owner={user?.id}/></React.Suspense>
           <div className="panel exercise-side-panel">
             <div className="label" style={{marginBottom:10}}>Self-review rubric</div>
             <div className="col" style={{gap:8}}>
@@ -4755,6 +4739,7 @@ function ExerciseReferenceChart({ex, compact=false}) {
 }
 
 function GeneratedExerciseDetail({ex}) {
+  const {user} = useAuth();
   const canSaveAttempt=ex.id.startsWith('exo_')&&ex.engine!=='fallback';
   const [tab,setTab] = useState(canSaveAttempt?'attempt':'brief');
   const sources = ex.sources || [];
@@ -4793,6 +4778,7 @@ function GeneratedExerciseDetail({ex}) {
           )}
         </div>
         <div className="col exercise-side-stack">
+          <React.Suspense fallback={null}><ExerciseDeskWorkbench key={ex.id} exerciseId={ex.id} category={ex.cat} owner={user?.id}/></React.Suspense>
           <div className="panel exercise-side-panel">
             <div className="label" style={{marginBottom:10}}>About this case</div>
             <div className="col" style={{gap:8}}>

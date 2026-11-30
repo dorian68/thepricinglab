@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
-import { BarChart, ComparisonLineChart, LineChart } from '@/components/ui/chart';
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -129,6 +129,7 @@ const ModelCalibration: React.FC = () => {
   const [dataSource, setDataSource] = useState({ kind: 'none', label: 'No surface loaded' });
   const [selectedStrike, setSelectedStrike] = useState<number | null>(null);
   const [selectedMaturity, setSelectedMaturity] = useState<number | null>(null);
+  const [selectedForward, setSelectedForward] = useState<number | null>(null);
   const [runHistory, setRunHistory] = useState<CalibrationRunHistoryItem[]>([]);
 
   const loadSurface = (surface: VolatilityPoint[], source: { kind: string; label: string }) => {
@@ -136,6 +137,7 @@ const ModelCalibration: React.FC = () => {
     setCalibrationResults(null);
     setCalibrationError('');
     setDataSource(source);
+    setSelectedForward(null);
     setSelectedStrike([...new Set(surface.map((point) => point.strike))].sort((a, b) => a - b)[0] ?? null);
     setSelectedMaturity([...new Set(surface.map((point) => point.maturity))].sort((a, b) => a - b)[0] ?? null);
   };
@@ -206,32 +208,31 @@ const ModelCalibration: React.FC = () => {
     }
   };
 
-  const getUniqueValues = (key: 'strike' | 'maturity') => (
-    [...new Set(volSurface.map((point) => point[key]))].sort((a, b) => a - b)
-  );
-
-  const selectedPoint = volSurface.find((point) => point.strike === selectedStrike && point.maturity === selectedMaturity);
-
-  const prepareSmileData = () => {
-    if (selectedMaturity === null) return [];
-    return volSurface
-      .filter((point) => point.maturity === selectedMaturity)
-      .map((point) => ({ x: point.strike, y: point.impliedVol * 100 }));
-  };
-
-  const prepareComparisonData = () => {
-    if (!calibrationResults || selectedMaturity === null) return [];
-    return calibrationResults.calibratedSurface
-      .filter((point) => point.maturity === selectedMaturity)
-      .map((point) => ({ x: point.strike, market: point.impliedVol * 100, model: point.modelVol * 100 }));
-  };
-
-  const prepareErrorData = () => {
-    if (!calibrationResults || selectedMaturity === null) return [];
-    return calibrationResults.calibratedSurface
-      .filter((point) => point.maturity === selectedMaturity)
-      .map((point) => ({ x: point.strike, y: point.signedError * 10_000 }));
-  };
+  const maturities = [...new Set(volSurface.map((point) => point.maturity))].sort((a, b) => a - b);
+  const maturityPoints = volSurface.filter((point) => point.maturity === selectedMaturity);
+  const forwards = [...new Set(maturityPoints.map((point) => point.forward ?? 1))].sort((a, b) => a - b);
+  const activeForward = selectedForward !== null && forwards.includes(selectedForward) ? selectedForward : forwards[0];
+  const observedSlice = maturityPoints.filter((point) => (point.forward ?? 1) === activeForward).sort((a, b) => a.strike - b.strike);
+  const selectedPoint = observedSlice.find((point) => point.strike === selectedStrike) ?? observedSlice[0];
+  const fitSlice = (calibrationResults?.calibratedSurface ?? [])
+    .filter((point) => point.maturity === selectedMaturity && (point.forward ?? 1) === activeForward)
+    .sort((a, b) => a.strike - b.strike);
+  const fitPoint = fitSlice.find((point) => point.strike === selectedPoint?.strike);
+  const priceObjective = calibrationResults?.diagnostics.objective === 'price';
+  const marketLabel = priceObjective ? 'Vol-implied market price' : 'Observed implied vol';
+  const modelLabel = priceObjective ? 'Fitted call price' : 'Fitted implied vol';
+  const residualUnit = priceObjective ? 'price units' : 'vol bp';
+  const fitRows = fitSlice.map((point) => ({
+    strike: point.strike,
+    market: priceObjective ? point.marketPrice : point.impliedVol * 100,
+    model: priceObjective ? point.modelPrice : point.modelVol * 100,
+    residual: priceObjective ? point.priceError : point.signedError * 10_000,
+  }));
+  const strikeLow = fitRows[0]?.strike ?? 0;
+  const strikeHigh = fitRows.at(-1)?.strike ?? 1;
+  const strikePadding = Math.max((strikeHigh - strikeLow) * 0.07, Math.abs(strikeLow) * 0.005, 1e-8);
+  const fitStrikeDomain: [number, number] = [strikeLow - strikePadding, strikeHigh + strikePadding];
+  const strikeLabel = (value: string | number) => `Strike ${Number(value).toLocaleString('en-US', { maximumSignificantDigits: 8 })}`;
 
   const downloadCalibrationReport = () => {
     if (!calibrationResults) return;
@@ -394,18 +395,39 @@ const ModelCalibration: React.FC = () => {
                   <Label htmlFor="calibration-maturity" className="block text-sm font-medium mb-1">Maturity</Label>
                   <Select value={selectedMaturity?.toString() ?? ''} onValueChange={(value) => setSelectedMaturity(Number(value))}>
                     <SelectTrigger id="calibration-maturity"><SelectValue /></SelectTrigger>
-                    <SelectContent className="tool-workspace__picker">{getUniqueValues('maturity').map((maturity) => <SelectItem key={maturity} value={maturity.toString()}>{maturity}y</SelectItem>)}</SelectContent>
+                    <SelectContent className="tool-workspace__picker">{maturities.map((maturity) => <SelectItem key={maturity} value={maturity.toString()}>{maturity}y</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div>
                   <Label htmlFor="calibration-strike" className="block text-sm font-medium mb-1">Strike / moneyness</Label>
-                  <Select value={selectedStrike?.toString() ?? ''} onValueChange={(value) => setSelectedStrike(Number(value))}>
+                  <Select value={selectedPoint?.strike.toString() ?? ''} onValueChange={(value) => setSelectedStrike(Number(value))}>
                     <SelectTrigger id="calibration-strike"><SelectValue /></SelectTrigger>
-                    <SelectContent className="tool-workspace__picker">{getUniqueValues('strike').map((strike) => <SelectItem key={strike} value={strike.toString()}>{strike}</SelectItem>)}</SelectContent>
+                    <SelectContent className="tool-workspace__picker">{observedSlice.map(({ strike }) => <SelectItem key={strike} value={strike.toString()}>{strike}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
               </div>
-              <div className="h-60"><LineChart data={prepareSmileData()} color="#22c55e" xLabel="Strike / moneyness" yLabel="Implied vol (%)" /></div>
+              {forwards.length > 1 && <div className="mt-3">
+                <Label htmlFor="calibration-forward" className="block text-sm font-medium mb-1">Forward slice</Label>
+                <Select value={activeForward.toString()} onValueChange={(value) => setSelectedForward(Number(value))}>
+                  <SelectTrigger id="calibration-forward"><SelectValue /></SelectTrigger>
+                  <SelectContent className="tool-workspace__picker">{forwards.map((forward) => <SelectItem key={forward} value={forward.toString()}>{forward}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>}
+              <figure className="mt-4">
+                <figcaption className="text-xs text-muted-foreground">Submitted IV (%) by strike · T {selectedMaturity}y · forward {activeForward}</figcaption>
+                <div className="mt-2 h-60" data-calibration-observations="true">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={observedSlice.map((point) => ({ strike: point.strike, vol: point.impliedVol * 100 }))} margin={{ left: 0, right: 12, bottom: 8 }}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                      <XAxis dataKey="strike" type="number" domain={['dataMin', 'dataMax']} />
+                      <YAxis domain={['auto', 'auto']} width={48} unit="%" />
+                      <Tooltip labelFormatter={strikeLabel} formatter={(value: number) => `${formatNumber(value, 5)}%`} />
+                      <Line dataKey="vol" name="Submitted IV" stroke="none" dot={{ r: 4, fill: '#8faec5', stroke: '#8faec5' }} isAnimationActive={false} />
+                      {selectedPoint && <ReferenceLine x={selectedPoint.strike} stroke="#8faec5" strokeDasharray="3 4" />}
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </figure>
               {selectedPoint && (
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
                   <div className="rounded border border-border p-2"><div className="text-muted-foreground">Selected vol</div><div className="font-mono font-semibold">{formatNumber(selectedPoint.impliedVol * 100, 3)}%</div></div>
@@ -429,14 +451,15 @@ const ModelCalibration: React.FC = () => {
           <Card className="tool-workspace__report p-5 pb-24 bg-card border-border col-span-full md:pb-5" data-calibration-results="true">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-semibold text-primary terminal-text">Calibration result</h3>
+                <h3 className="text-lg font-semibold">{selectedModel.toUpperCase()} bounded solution</h3>
                 <p className="mt-1 text-xs text-muted-foreground">{dataSource.label} · engine v{calibrationResults.version}</p>
+                <p className="mt-2 font-mono text-sm">Vol RMSE {formatVolBps(calibrationResults.diagnostics.rmse)} · {calibrationResults.diagnostics.points} observations</p>
               </div>
               <Button type="button" variant="outline" size="sm" onClick={downloadCalibrationReport}>
                 <Download className="mr-2 h-4 w-4" /> Export JSON
               </Button>
             </div>
-            <Tabs defaultValue="parameters">
+            <Tabs defaultValue="fit">
               <TabsList className="mb-4 grid h-auto w-full grid-cols-2 md:grid-cols-4">
                 <TabsTrigger value="parameters">Parameters</TabsTrigger>
                 <TabsTrigger value="fit">Fit & residuals</TabsTrigger>
@@ -446,7 +469,7 @@ const ModelCalibration: React.FC = () => {
               <TabsContent value="parameters">
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                   <div>
-                    <h4 className="text-sm font-semibold mb-2 text-primary terminal-text">{selectedModel.toUpperCase()} bounded solution</h4>
+                    <h4 className="text-sm font-semibold mb-2">Parameters and allowed ranges</h4>
                     <Table>
                       <TableHeader><TableRow><TableHead>Parameter</TableHead><TableHead>Value</TableHead><TableHead>Allowed range</TableHead></TableRow></TableHeader>
                       <TableBody>
@@ -471,24 +494,56 @@ const ModelCalibration: React.FC = () => {
                       <div className="text-2xl font-bold mt-1">{calibrationResults.diagnostics.rSquared === null ? 'n/a' : formatNumber(calibrationResults.diagnostics.rSquared, 4)}</div>
                       <div className="text-xs text-muted-foreground mt-1">descriptive, not a model approval</div>
                     </div>
-                    <div className="col-span-2 h-40 rounded-md border border-border p-2">
-                      <BarChart data={[{ x: 'Vol RMSE (bp)', y: calibrationResults.diagnostics.rmse * 10_000 }]} color="#ea384c" />
-                    </div>
                   </div>
                 </div>
               </TabsContent>
 
               <TabsContent value="fit">
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                  <Card className="p-4 bg-secondary/20 border-border">
-                    <h4 className="text-sm font-semibold mb-2 text-primary">Market vs model · {selectedMaturity}y</h4>
-                    <div className="h-64"><ComparisonLineChart data={prepareComparisonData()} xLabel="Strike / moneyness" yLabel="Vol (%)" /></div>
-                  </Card>
-                  <Card className="p-4 bg-secondary/20 border-border">
-                    <h4 className="text-sm font-semibold mb-2 text-primary">Signed residual · {selectedMaturity}y</h4>
-                    <div className="h-64"><BarChart data={prepareErrorData()} color="#ea384c" xLabel="Strike / moneyness" yLabel="Vol bp" /></div>
-                  </Card>
-                </div>
+                <figure className="space-y-5" data-calibration-fit="true">
+                  <figcaption className="space-y-1">
+                    <h4 className="text-lg font-semibold">Market vs model · {selectedMaturity}y</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Forward {activeForward} · strike on the horizontal axis · {priceObjective ? 'price-unit objective with unit discount factor' : 'volatility objective, annualized IV in %'}.
+                    </p>
+                  </figcaption>
+                  <div className="h-[300px] sm:h-[340px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={fitRows} margin={{ left: 0, right: 12, bottom: 8 }} syncId="calibration-fit" syncMethod="value">
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                        <XAxis type="number" dataKey="strike" domain={fitStrikeDomain} />
+                        <YAxis domain={['auto', 'auto']} width={52} unit={priceObjective ? '' : '%'} />
+                        <Tooltip labelFormatter={strikeLabel} formatter={(value: number) => formatNumber(value, 6)} />
+                        <Legend />
+                        <Line type="linear" dataKey="model" name={modelLabel} stroke="#ff3654" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
+                        <Line dataKey="market" name={marketLabel} stroke="#8faec5" strokeWidth={0} legendType="circle" dot={{ r: 4, fill: '#8faec5', stroke: '#8faec5' }} isAnimationActive={false} />
+                        {selectedPoint && <ReferenceLine x={selectedPoint.strike} stroke="#8faec5" strokeDasharray="3 4" />}
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="border-t pt-4">
+                    <h4 className="text-base font-semibold">Signed residuals by strike</h4>
+                    <p className="mt-1 text-xs text-muted-foreground">Model minus market · {residualUnit}. The zero line marks exact fit at the observation.</p>
+                    <div className="mt-4 h-[210px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={fitRows} margin={{ left: 0, right: 12, bottom: 8 }} syncId="calibration-fit" syncMethod="value">
+                          <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                          <XAxis type="number" dataKey="strike" domain={fitStrikeDomain} />
+                          <YAxis width={52} tickFormatter={(value) => Number(value.toPrecision(4)).toString()} />
+                          <Tooltip labelFormatter={strikeLabel} formatter={(value: number) => `${formatNumber(value, 6)} ${residualUnit}`} />
+                          <ReferenceLine y={0} stroke="#a2b3c5" />
+                          {selectedPoint && <ReferenceLine x={selectedPoint.strike} stroke="#8faec5" strokeDasharray="3 4" />}
+                          <Bar dataKey="residual" name="Signed residual" fill="#ff3654" fillOpacity={0.76} maxBarSize={28} isAnimationActive={false} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                  {fitPoint && <dl className="flex flex-wrap gap-x-6 gap-y-2 border-t pt-4 text-xs" aria-label="Selected fitted observation">
+                    <div><dt className="text-muted-foreground">Selected strike</dt><dd className="font-mono">{fitPoint.strike}</dd></div>
+                    <div><dt className="text-muted-foreground">{marketLabel}</dt><dd className="font-mono">{priceObjective ? formatNumber(fitPoint.marketPrice, 8) : `${formatNumber(fitPoint.impliedVol * 100, 4)}%`}</dd></div>
+                    <div><dt className="text-muted-foreground">{modelLabel}</dt><dd className="font-mono">{priceObjective ? formatNumber(fitPoint.modelPrice, 8) : `${formatNumber(fitPoint.modelVol * 100, 4)}%`}</dd></div>
+                    <div><dt className="text-muted-foreground">Signed residual</dt><dd className="font-mono">{priceObjective ? `${formatNumber(fitPoint.priceError, 8)} ${residualUnit}` : formatVolBps(fitPoint.signedError)}</dd></div>
+                  </dl>}
+                </figure>
               </TabsContent>
 
               <TabsContent value="diagnostics">

@@ -1,0 +1,7 @@
+.exercise-desk-workbench { width: 100%; min-width: 0; border-top: 1px solid #293745; }
+.exercise-desk-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; color: #f8f9fb; background: transparent; padding: 11px 2px; text-align: left; border: 0; cursor: pointer; font-size: 15px; font-weight: 600; }
+.exercise-desk-toggle span:last-child { color: #ff6e84; font-size: 20px; font-weight: 400; }
+.exercise-desk-toggle:focus-visible, .exercise-desk-full-lab:focus-visible { outline: 2px solid #ff8da0; outline-offset: 3px; }
+.exercise-desk-workbench .idt-workspace { margin-top: 6px; min-width: 0; }
+.exercise-desk-full-lab { display: inline-block; margin: 11px 0 4px; color: #d3dce8; font-size: .79rem; text-decoration: underline; text-underline-offset: 3px; }
+.exercise-side-stack:has(.exercise-desk-toggle[aria-expanded="true"]) { position: static; }

@@ -20,6 +20,7 @@ import {
 import ToolPageLayout from './ToolPageLayout';
 import { readInterviewToolContext } from '@/lib/interviewToolContext.mjs';
 import './BlackScholesEditorial.css';
+import BlackScholesExplorer from './BlackScholesExplorer';
 
 type QuoteMode = 'volatility' | 'market_price';
 type OptionType = 'call' | 'put';
@@ -244,6 +245,13 @@ const BlackScholesLab: React.FC = () => {
       trustSignals={[`Canonical engine ${BLACK_SCHOLES_ENGINE_VERSION}`, 'Strict IV bounds', 'T=0 and σ=0 limits', 'ACT/365F', 'Anonymous & free', 'JSON + 2 CSV exports']}
     >
       <div data-black-scholes-lab="true" className="bs-editorial space-y-6">
+        <div className="bs-editorial__access"><Badge variant="outline">Free</Badge><span>Explore locally · no market feed</span></div>
+        <BlackScholesExplorer input={input} onChange={(field, value) => invalidate(() => {
+          if (field === 'spot') setSpot(value);
+          if (field === 'volatility') setVolatilityPercent(value);
+          if (field === 'maturityDays') setMaturityDays(value);
+        })}/>
+        <div id="bs-full-lab" className="bs-editorial__full-heading"><h2>Full pricing &amp; IV lab</h2><p>Contract, signed position, exact scenarios and exportable evidence.</p></div>
         <div className="bs-desk__grid">
           <section className="bs-desk__parameters" aria-label="Market and contract parameters">
             <div className="bs-editorial__ticket">

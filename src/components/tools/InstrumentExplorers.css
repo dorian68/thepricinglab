@@ -1,0 +1,60 @@
+.qe-instrument { padding-block: 4px 22px; border-bottom: 1px solid var(--line); min-width: 0; }
+.qe-instrument__heading { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 18px; }
+.qe-instrument__heading > div > p { margin-bottom: 9px; color: var(--mute); font: 10px/1.5 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
+.qe-instrument .qe-instrument__heading h2 { font: 600 clamp(24px, 2.8vw, 35px)/1.15 var(--font-sans); letter-spacing: -.035em; }
+.qe-instrument__heading h2 em { font: italic 400 1.05em Georgia, serif; }
+.qe-instrument__headline-value { display: flex; flex-direction: column; }
+.qe-instrument__headline-value > span { color: var(--mute); font-size: 10px; }
+.qe-instrument__headline-value > strong { margin-top: 5px; font: 400 35px/1.2 Georgia, serif; }
+.qe-instrument label { display: block; min-width: 0; color: var(--mute); font-size: 11px; }
+.qe-instrument select { display: block; min-height: 40px; margin-top: 6px; border: 1px solid var(--line-2); border-radius: 5px; width: 100%; padding: 8px; background: var(--bg); color: var(--text-2); font: 12px var(--font-mono); }
+.qe-instrument :is(select, button, [tabindex]):focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
+.qe-tree__controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 18px; padding-top: 22px; }
+.qe-tree__diagram { max-width: 100%; overflow-x: auto; margin-block: 16px; scrollbar-width: thin; }
+.qe-tree__diagram svg { width: 100%; min-width: 580px; height: auto; }
+.qe-tree__diagram text { fill: var(--text-2); font: 11px var(--font-mono); pointer-events: none; }
+.qe-tree__branch { stroke: #73869b; stroke-width: 1; opacity: .35; }
+.qe-tree__node { cursor: pointer; }
+.qe-tree__node circle { fill: #111b26; stroke: #8999ae; stroke-width: 1.4; }
+.qe-tree__node.is-selected circle { fill: var(--red); stroke: var(--white); }
+.qe-tree__node.is-exercise circle { fill: #c97b48; stroke: #f0c3a2; }
+.qe-tree__node.is-selected.is-exercise circle { stroke: var(--white); stroke-width: 3; }
+.qe-tree__node-value { fill: var(--mute) !important; font-size: 10px !important; }
+.qe-tree__legend, .qe-bond__legend { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--mute); font: 10px/1.6 var(--font-mono); }
+.qe-tree__legend .is-exercise { color: #e7af84; }
+.qe-instrument__detail { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); gap: 20px; margin-top: 21px; padding-block: 18px; border-block: 1px solid var(--line); }
+.qe-instrument__detail > div > p { color: var(--mute); font: 10px/1.6 var(--font-mono); }
+.qe-instrument .qe-instrument__detail h3 { margin-top: 7px; font: italic 400 23px/1.2 Georgia, serif; }
+.qe-instrument dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.qe-instrument dt { color: var(--mute); font-size: 10px; line-height: 1.5; }
+.qe-instrument dd { margin-top: 5px; color: var(--white); font: 12px/1.6 var(--font-mono); overflow-wrap: anywhere; }
+.qe-instrument__note { max-width: 95ch; margin-top: 16px; color: var(--mute); font-size: 11px; line-height: 1.8; }
+.qe-bond__quote-equation { display: flex; align-items: center; flex-wrap: wrap; gap: 15px; margin-top: 22px; padding-block: 14px; border-block: 1px solid var(--line); }
+.qe-bond__quote-equation > span { color: var(--mute); font-size: 11px; }
+.qe-bond__quote-equation b { display: block; margin-top: 5px; color: var(--text-2); font: 14px var(--font-mono); }
+.qe-bond__quote-equation i { color: var(--mute); font: 20px Georgia, serif; }
+.qe-bond__flow-control { display: flex; align-items: flex-end; flex-wrap: wrap; justify-content: space-between; gap: 14px; margin-top: 20px; }
+.qe-bond__flow-control label { flex: 1 1 260px; }
+.qe-bond__flow-control > span { color: var(--mute); font: 10px/1.7 var(--font-mono); }
+.qe-bond__timeline { max-width: 100%; overflow-x: auto; margin-top: 16px; scrollbar-width: thin; }
+.qe-bond__timeline svg { width: 100%; min-width: 540px; height: auto; }
+.qe-bond__timeline text { fill: var(--mute); font: 10px var(--font-mono); }
+.qe-bond__axis { stroke: #8798a9; stroke-width: 1; }
+.qe-bond__grid { stroke: var(--line-2); stroke-dasharray: 1 4; }
+.qe-bond__future { fill: #91a1b2; opacity: .45; }
+.qe-bond__present { fill: var(--red); opacity: .8; }
+.qe-bond__payment { cursor: pointer; }
+.qe-bond__payment circle { fill: var(--white); }
+.qe-bond__payment.is-selected rect { stroke: var(--white); stroke-width: 1; opacity: 1; }
+.qe-bond__legend span { display: inline-flex; align-items: center; gap: 6px; }
+.qe-bond__legend i { width: 7px; height: 10px; background: #91a1b2; }
+.qe-bond__legend span:nth-child(2) i { background: var(--red); }
+.qe-bond__comparison { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); gap: 20px; padding-top: 20px; }
+.qe-lab .tool-workspace__columns > div > .rounded-xl, .qe-lab > .rounded-xl { background: transparent; box-shadow: none; border-inline: 0; border-radius: 0; }
+@media (max-width: 560px) {
+  .qe-tree__controls, .qe-instrument__detail, .qe-bond__comparison { grid-template-columns: minmax(0, 1fr); }
+  .qe-instrument select { min-height: 42px; font-size: 16px; }
+  .qe-instrument__headline-value > strong { font-size: 30px; }
+  .qe-instrument__detail { gap: 17px; }
+  .qe-instrument__note { font-size: 10px; }
+}

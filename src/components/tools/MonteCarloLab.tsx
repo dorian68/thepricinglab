@@ -10,10 +10,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  Area,
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
+  ComposedChart,
   Line,
   LineChart,
   ReferenceLine,
@@ -59,6 +60,49 @@ const selectClassName = 'h-10 w-full rounded-md border border-input bg-backgroun
 const formatNumber = (value: number, digits = 4) => Number(value).toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: Math.min(2, digits) });
 const formatMoney = (value: number, currency: string, digits = 2) => `${currency} ${formatNumber(value, digits)}`;
 const formatPercent = (value: number, digits = 2) => `${formatNumber(value * 100, digits)}%`;
+
+interface PricingPrefix {
+  paths: number;
+  effectiveSamples: number;
+  price: number;
+  standardError: number;
+  ci95: { lower: number; upper: number };
+}
+
+function EstimatorFigure({ prefixes, benchmark, currency }: {
+  prefixes: PricingPrefix[];
+  benchmark: number | null;
+  currency: string;
+}) {
+  const rows = prefixes.map((prefix) => ({ ...prefix, band: [prefix.ci95.lower, prefix.ci95.upper] }));
+  const bounds = rows.flatMap(({ band }) => band);
+  if (benchmark !== null) bounds.push(benchmark);
+  const minimum = Math.min(...bounds);
+  const maximum = Math.max(...bounds);
+  const padding = Math.max((maximum - minimum) * 0.1, 0.01);
+  return (
+    <figure className="min-w-0 border-t pt-5" data-mc-estimator-chart="true">
+      <h3 className="font-semibold">Option price by path count</h3>
+      <figcaption className="mt-1 text-xs text-muted-foreground">
+        Q measure · price in {currency} per option unit. The shaded band is the 95% confidence interval for each nested prefix of this run.
+        {benchmark !== null && ' The dashed line marks the Black–Scholes benchmark.'}
+      </figcaption>
+      <div className="mt-4 h-[250px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={rows} margin={{ left: 0, right: 12, top: 8, bottom: 10 }}>
+            <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+            <XAxis type="number" dataKey="paths" ticks={rows.map((row) => row.paths)} domain={['dataMin', 'dataMax']} tickFormatter={(value) => formatNumber(value, 0)} />
+            <YAxis domain={[minimum - padding, maximum + padding]} width={48} tickFormatter={(value) => formatNumber(value, 2)} />
+            <Tooltip labelFormatter={(value) => `${formatNumber(Number(value), 0)} paths`} formatter={(value: number | number[]) => Array.isArray(value) ? `[${formatNumber(value[0], 4)}, ${formatNumber(value[1], 4)}]` : formatNumber(value, 4)} />
+            <Area type="linear" dataKey="band" name="95% confidence interval" stroke="none" fill="#ff3654" fillOpacity={0.18} isAnimationActive={false} />
+            {benchmark !== null && <ReferenceLine y={benchmark} stroke="#8da7c3" strokeDasharray="4 4" />}
+            <Line type="linear" dataKey="price" name="MC estimate" stroke="#ff3654" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </figure>
+  );
+}
 
 const downloadTextFile = (fileName: string, content: string, mediaType: string) => {
   const objectUrl = URL.createObjectURL(new Blob([content], { type: `${mediaType};charset=utf-8` }));
@@ -215,6 +259,25 @@ const MonteCarloLab: React.FC = () => {
   }, [result]);
 
   const resultCurrency = result?.input.currency ?? currency;
+  const terminalFigure = result && (
+    <figure className="min-w-0 border-t pt-5">
+      <h3 className="font-semibold">Canonical terminal distribution</h3>
+      <figcaption className="mt-1 text-xs text-muted-foreground">
+        {result.run.simulatedPaths.toLocaleString()} terminal spots from the displayed {result.measure} run. The histogram counts all paths, including those outside the displayed sample.
+      </figcaption>
+      <div className="mt-4 h-[250px]" data-mc-histogram="true">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={result.distribution.histogram} margin={{ left: 0, right: 12, bottom: 10 }}>
+            <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+            <XAxis dataKey="midpoint" tickFormatter={(value) => formatNumber(value, 0)} />
+            <YAxis width={48} allowDecimals={false} />
+            <Tooltip labelFormatter={(value) => `Terminal spot ${formatNumber(Number(value), 3)} ${resultCurrency}`} />
+            <Bar dataKey="count" name="Path count" fill="#8099bb" isAnimationActive={false} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </figure>
+  );
   const inputSummary = mode === 'risk_physical'
     ? 'Physical measure P · declared expected return · loss VaR/ES'
     : 'Risk-neutral measure Q · drift r−q · discounted payoff pricing';
@@ -298,6 +361,7 @@ const MonteCarloLab: React.FC = () => {
               </label>
               <div className="rounded-md border bg-secondary/20 p-3 text-xs text-muted-foreground">Requested paths equal simulated paths. Seed, RNG, measure, day-count and method are recorded in every result and export. Antithetic standard errors use pair means.</div>
               <Button variant="finance" size="lg" className="min-h-[44px] w-full scroll-mb-20" onClick={run} disabled={busy} data-mc-run="true"><Play className="mr-2 h-4 w-4" />{busy ? 'Running in worker…' : 'Run reproducible simulation'}</Button>
+              {result && <a className="inline-flex min-h-11 items-center gap-2 text-sm text-primary underline underline-offset-4 lg:hidden" href="#monte-carlo-report">View simulation results <span aria-hidden="true">↓</span></a>}
               {error && <Alert variant="destructive" data-mc-error="true"><AlertTriangle className="h-4 w-4" /><AlertTitle>Simulation rejected</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
             </Card>
           </div>
@@ -305,7 +369,7 @@ const MonteCarloLab: React.FC = () => {
           <div className="min-w-0 space-y-5">
             {!result && !busy && <Card className="flex min-h-[420px] items-center justify-center p-8 text-center"><div className="max-w-lg"><ShieldCheck className="mx-auto h-10 w-10 text-primary" /><h2 className="mt-4 text-xl font-semibold">A simulation you can replay and challenge</h2><p className="mt-2 text-sm text-muted-foreground">Choose P for portfolio loss risk or Q for discounted option pricing. The engine never silently changes N, the measure or the seed.</p></div></Card>}
             {busy && <Card className="flex min-h-[420px] items-center justify-center p-8"><div className="text-center"><Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" /><p className="mt-3 text-sm text-muted-foreground">Simulating {paths.toLocaleString()} paths locally…</p></div></Card>}
-            {result && <div data-mc-results="true" className="tool-workspace__report space-y-5">
+            {result && <div id="monte-carlo-report" tabIndex={-1} data-mc-results="true" className="tool-workspace__report scroll-mt-24 space-y-5">
               <section className="tool-workspace__result" aria-label="Simulation estimate">
                 <h2 className="font-semibold">{result.measure === 'Q' ? 'Option pricing · measure Q' : 'Portfolio loss risk · measure P'}</h2>
                 <div className="tool-workspace__metric-strip">
@@ -323,10 +387,42 @@ const MonteCarloLab: React.FC = () => {
                 </div>
               </section>
 
-              <Tabs defaultValue="distribution" className="min-w-0">
+              <Tabs defaultValue="paths" className="min-w-0">
                 <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-4"><TabsTrigger value="distribution">Distribution</TabsTrigger><TabsTrigger value="paths">Same-run paths</TabsTrigger><TabsTrigger value="uncertainty">Uncertainty</TabsTrigger><TabsTrigger value="audit">Audit & history</TabsTrigger></TabsList>
-                <TabsContent value="distribution" className="mt-4"><div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]"><Card className="p-5 min-w-0"><h3 className="font-semibold">Canonical terminal distribution</h3><p className="mt-1 text-xs text-muted-foreground">All {result.run.simulatedPaths.toLocaleString()} requested paths; no hidden 5× sample or second seed.</p><div className="mt-4 h-[320px]" data-mc-histogram="true"><ResponsiveContainer width="100%" height="100%"><BarChart data={result.distribution.histogram}><CartesianGrid strokeDasharray="3 3" opacity={0.25} /><XAxis dataKey="midpoint" tickFormatter={(value) => formatNumber(value, 0)} /><YAxis /><Tooltip labelFormatter={(value) => `Terminal spot ${formatNumber(Number(value), 3)}`} /><Bar dataKey="count" name="Path count" fill="#3b82f6" /></BarChart></ResponsiveContainer></div></Card><Card className="p-5"><h3 className="font-semibold">Distribution audit</h3><div className="mt-4 space-y-3 text-sm">{[['Simulated mean', formatNumber(result.distribution.terminalMean, 4)], ['Analytical GBM mean', formatNumber(result.distribution.analyticalTerminalMean, 4)], ['Mean relative error', formatPercent(result.distribution.meanRelativeError, 3)], ['Simulated standard deviation', formatNumber(result.distribution.terminalStdDev, 4)], ['Analytical standard deviation', formatNumber(result.distribution.analyticalTerminalStdDev, 4)], ['P01 / P99', `${formatNumber(result.distribution.quantiles.p01, 3)} / ${formatNumber(result.distribution.quantiles.p99, 3)}`]].map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b pb-2"><span className="text-muted-foreground">{label}</span><span className="font-mono text-right">{value}</span></div>)}</div></Card></div></TabsContent>
-                <TabsContent value="paths" className="mt-4"><Card className="p-5 min-w-0"><h3 className="font-semibold">Sampled paths from this exact run</h3><p className="mt-1 text-xs text-muted-foreground">Path indices and terminal values reconcile with the exported canonical distribution.</p><div className="mt-4 h-[360px]" data-mc-path-chart="true"><ResponsiveContainer width="100%" height="100%"><LineChart data={pathChartData}><CartesianGrid strokeDasharray="3 3" opacity={0.25} /><XAxis dataKey="timeYears" tickFormatter={(value) => formatNumber(value, 2)} /><YAxis domain={['auto', 'auto']} tickFormatter={(value) => formatNumber(value, 0)} /><Tooltip labelFormatter={(value) => `Time ${formatNumber(Number(value), 4)} years`} /><ReferenceLine y={result.input.spot} stroke="#94a3b8" strokeDasharray="4 4" />{result.samplePaths.map((path: any, index: number) => <Line key={path.pathIndex} type="linear" dataKey={`path${path.pathIndex}`} name={`Path ${path.pathIndex}`} stroke={['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'][index % 6]} strokeWidth={1.2} dot={false} isAnimationActive={false} />)}<Legend /></LineChart></ResponsiveContainer></div></Card></TabsContent>
+                <TabsContent value="distribution" className="mt-4"><div className="space-y-5">{terminalFigure}<Card className="p-5"><h3 className="font-semibold">Distribution audit</h3><div className="mt-4 space-y-3 text-sm">{[['Simulated mean', formatNumber(result.distribution.terminalMean, 4)], ['Analytical GBM mean', formatNumber(result.distribution.analyticalTerminalMean, 4)], ['Mean relative error', formatPercent(result.distribution.meanRelativeError, 3)], ['Simulated standard deviation', formatNumber(result.distribution.terminalStdDev, 4)], ['Analytical standard deviation', formatNumber(result.distribution.analyticalTerminalStdDev, 4)], ['P01 / P99', `${formatNumber(result.distribution.quantiles.p01, 3)} / ${formatNumber(result.distribution.quantiles.p99, 3)}`]].map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b pb-2"><span className="text-muted-foreground">{label}</span><span className="font-mono text-right">{value}</span></div>)}</div></Card></div></TabsContent>
+                <TabsContent value="paths" className="mt-4">
+                  <div className="space-y-6 p-2 sm:p-4">
+                    <figure className="min-w-0">
+                      <h3 className="font-semibold">Sampled paths from this exact run</h3>
+                      <figcaption className="mt-1 text-xs text-muted-foreground">
+                        {result.measure} measure · seed {result.input.seed} · {result.samplePaths.length} shown of {result.run.simulatedPaths.toLocaleString()} paths. Horizontal axis in years, spot in {resultCurrency}.
+                      </figcaption>
+                      <div className="mt-4 h-[300px] sm:h-[340px]" data-mc-path-chart="true">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart data={pathChartData} margin={{ left: 0, right: 12, bottom: 8 }}>
+                            <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                            <XAxis dataKey="timeYears" type="number" domain={['dataMin', 'dataMax']} tickFormatter={(value) => formatNumber(value, 2)} />
+                            <YAxis domain={['auto', 'auto']} width={48} tickFormatter={(value) => formatNumber(value, 0)} />
+                            <Tooltip labelFormatter={(value) => `Time ${formatNumber(Number(value), 4)} years`} />
+                            <ReferenceLine y={result.input.spot} stroke="#8da7c3" strokeDasharray="4 4" />
+                            {result.samplePaths.map((path: { pathIndex: number }, index: number) => (
+                              <Line key={path.pathIndex} type="linear" dataKey={`path${path.pathIndex}`} name={`Path ${path.pathIndex}`} stroke={['#ff3654', '#91abc9', '#54799b', '#b989a2', '#8a8fc2', '#6baaa8'][index % 6]} strokeWidth={index === 0 ? 2 : 1.15} dot={false} isAnimationActive={false} />
+                            ))}
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </figure>
+                    {terminalFigure}
+                    {result.mode === 'pricing_risk_neutral' ? (
+                      <EstimatorFigure prefixes={result.pricing.convergence} benchmark={result.pricing.blackScholesBenchmark} currency={resultCurrency} />
+                    ) : (
+                      <section className="border-t pt-5">
+                        <h3 className="font-semibold">Loss tail from the physical run</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">{result.risk.tailCount.toLocaleString()} scenarios in the Expected Shortfall tail. {result.risk.convention}</p>
+                      </section>
+                    )}
+                  </div>
+                </TabsContent>
                 <TabsContent value="uncertainty" className="mt-4">{result.mode === 'pricing_risk_neutral' ? <div className="space-y-4"><Card className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Estimator convergence</h3><p className="mt-1 text-xs text-muted-foreground">Nested prefixes N/4, N/2 and N use the same seeded run.</p></div>{result.pricing.blackScholesBenchmark !== null && <Badge variant={result.pricing.benchmarkInsideCi95 ? 'secondary' : 'destructive'}>{result.pricing.benchmarkInsideCi95 ? 'BS benchmark inside CI' : 'BS benchmark outside CI'}</Badge>}</div><div className="mt-4 overflow-x-auto rounded-md border"><Table><TableHeader><TableRow><TableHead>Paths</TableHead><TableHead>Effective samples</TableHead><TableHead className="text-right">Price</TableHead><TableHead className="text-right">SE</TableHead><TableHead className="text-right">95% CI</TableHead></TableRow></TableHeader><TableBody>{result.pricing.convergence.map((row: any) => <TableRow key={row.paths}><TableCell>{row.paths.toLocaleString()}</TableCell><TableCell>{row.effectiveSamples.toLocaleString()}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.price, 5)}</TableCell><TableCell className="text-right font-mono">{formatNumber(row.standardError, 5)}</TableCell><TableCell className="text-right font-mono">[{formatNumber(row.ci95.lower, 4)}; {formatNumber(row.ci95.upper, 4)}]</TableCell></TableRow>)}</TableBody></Table></div></Card><Card className="p-5"><h3 className="font-semibold">Benchmark & variance reduction</h3><div className="mt-3 grid gap-3 sm:grid-cols-2">{[['Method', result.input.method], ['Effective samples', result.pricing.effectiveSamples.toLocaleString()], ['Variance reduction ratio', `${formatNumber(result.pricing.varianceReductionRatio, 2)}×`], ['Black-Scholes benchmark', result.pricing.blackScholesBenchmark === null ? 'Not available for arithmetic Asian' : formatNumber(result.pricing.blackScholesBenchmark, 6)], ['Bias vs benchmark', result.pricing.bias === null ? 'Not applicable' : formatNumber(result.pricing.bias, 6)], ['z-score', result.pricing.zScore === null ? 'Not applicable' : formatNumber(result.pricing.zScore, 3)]].map(([label, value]) => <div key={label} className="rounded-md border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 font-mono font-semibold">{value}</p></div>)}</div></Card></div> : <Card className="p-5"><h3 className="font-semibold">Loss-tail convention</h3><p className="mt-2 text-sm text-muted-foreground">{result.risk.convention}</p><div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-md border p-3"><p className="text-xs text-muted-foreground">Raw loss quantile</p><p className="mt-1 font-mono">{formatMoney(result.risk.rawLossQuantile, resultCurrency)}</p></div><div className="rounded-md border p-3"><p className="text-xs text-muted-foreground">Tail observations</p><p className="mt-1 font-mono">{result.risk.tailCount.toLocaleString()}</p></div><div className="rounded-md border p-3"><p className="text-xs text-muted-foreground">Loss sign</p><p className="mt-1 font-mono">Loss = −P&amp;L</p></div></div></Card>}</TabsContent>
                 <TabsContent value="audit" className="mt-4"><div className="grid gap-4 lg:grid-cols-2"><Card className="p-5"><h3 className="font-semibold">Conventions & limitations</h3><div className="mt-3 space-y-3 text-sm"><Alert className="border-emerald-500/30 bg-emerald-500/5"><CheckCircle2 className="h-4 w-4 text-emerald-500" /><AlertTitle>Reproducible contract</AlertTitle><AlertDescription>{result.conventions.measure} {result.conventions.rng}</AlertDescription></Alert><div className="rounded-md border p-3 text-xs text-muted-foreground"><p>Day-count: {result.conventions.dayCount}. Requested paths: {result.run.requestedPaths.toLocaleString()}; simulated: {result.run.simulatedPaths.toLocaleString()}.</p><ul className="mt-2 list-disc space-y-1 pl-5">{result.conventions.limitations.map((limit: string) => <li key={limit}>{limit}</li>)}</ul></div></div></Card><Card className="p-5" data-mc-history="true"><div className="flex items-center justify-between"><h3 className="font-semibold">Successful session runs</h3><Button size="sm" variant="ghost" onClick={() => setHistory([])}><RotateCcw className="mr-2 h-4 w-4" />Clear</Button></div>{history.length ? <div className="mt-3 space-y-2">{history.map((item) => <div key={`${item.run}-${item.analysisId}`} className="rounded-md border p-3 text-xs"><div className="flex justify-between gap-2"><span className="font-mono">Run {item.run} · {item.mode === 'risk_physical' ? 'P risk' : 'Q pricing'}</span><span className="font-mono text-muted-foreground">{item.analysisId.slice(0, 10)}</span></div><p className="mt-1 text-muted-foreground">seed {item.seed} · {item.paths.toLocaleString()} paths · {item.headline}</p></div>)}</div> : <p className="mt-3 text-sm text-muted-foreground">No successful run in this browser session.</p>}</Card></div></TabsContent>
               </Tabs>

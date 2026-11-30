@@ -93,7 +93,10 @@ await step(6, 'Browser source trust contract', `engine=${MODEL_CALIBRATION_VERSI
   assert.match(component, /<Select value=\{selectedModel\} disabled=\{isCalibrating\}/, 'model selector can race an active worker');
   assert.match(component, /<Select value=\{objective\} disabled=\{isCalibrating\}/, 'objective selector can race an active worker');
   assert.match(component, /Feller margin/, 'Heston model-risk diagnostic is not exposed');
-  assert.match(component, /ComparisonLineChart/, 'market/model comparison is not rendered');
+  assert.match(component, /data-calibration-fit="true"/, 'market/model comparison is not rendered');
+  assert.match(component, /market: priceObjective \? point.marketPrice : point.impliedVol/, 'observations are not linked to the active objective');
+  assert.match(component, /model: priceObjective \? point.modelPrice : point.modelVol/, 'fit values are not linked to the active objective');
+  assert.match(component, /residual: priceObjective \? point.priceError : point.signedError/, 'residuals are not linked to the active objective');
   assert.match(component, /tpl-volatility-surface-example\.csv/, 'downloadable CSV example is absent');
   assert.match(sampleCsv, /maturity=years; impliedVol=decimal/, 'CSV example does not document units');
   assert.equal(sampleCsv.split(/\r?\n/).filter((line) => line && !line.startsWith('#')).length, 11, 'CSV example must contain ten data rows');
