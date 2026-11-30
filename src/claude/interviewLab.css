@@ -1078,3 +1078,266 @@
     padding-left: 0;
   }
 }
+/* Interview desk index and workbench */
+.il-interview-library .il-introduction h1 {
+  font-size: clamp(38px, 5vw, 76px);
+  line-height: 1;
+  margin-block: 14px 22px;
+}
+
+.il-interview-library .il-introduction h1 em {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.il-interview-library .il-session-start {
+  max-width: 460px;
+}
+
+.il-desk-library {
+  border-block: 1px solid var(--line);
+}
+
+.il-library-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.il-library-head nav,
+.il-case-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+}
+
+.il-library-head nav a,
+.il-case-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-decoration-color: var(--steel);
+  text-underline-offset: 5px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.il-library-head nav a:hover,
+.il-case-shortcuts a:hover {
+  color: var(--white);
+  text-decoration-color: var(--il-accent);
+}
+
+.il-desk-group {
+  display: grid;
+  grid-template-columns: minmax(180px, .29fr) minmax(0, .71fr);
+  gap: clamp(24px, 5vw, 82px);
+  padding-block: 24px;
+  scroll-margin-top: 110px;
+}
+
+.il-desk-group + .il-desk-group {
+  border-top: 1px solid var(--line);
+}
+
+.il-desk-group header h3 {
+  max-width: 15ch;
+  color: var(--white);
+  font: italic 400 clamp(27px, 3.4vw, 46px)/1.04 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.045em;
+}
+
+.il-desk-group header p {
+  margin-top: 12px;
+  max-width: 33ch;
+  color: var(--il-muted);
+  font-size: 13px;
+}
+
+.il-desk-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.il-desk-list .il-path-row {
+  grid-template-columns: minmax(0, 1fr) minmax(110px, .25fr) 17px;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 14px 0;
+}
+
+.il-desk-list li:last-child .il-path-row { border-bottom: 0; }
+.il-desk-list li:first-child .il-path-row { padding-top: 0; }
+.il-desk-list .il-path-row:hover { color: var(--white); }
+.il-desk-list .il-path-row:hover > svg { color: var(--il-accent); }
+
+.il-desk-case-text h4 {
+  margin-block: 3px 0;
+  color: var(--white);
+  font-size: 16px;
+  font-weight: 580;
+  line-height: 1.4;
+}
+
+.il-desk-case-skill,
+.il-desk-case-meta {
+  color: var(--il-muted);
+  font: 500 11px/1.55 var(--font-mono, monospace);
+}
+
+.il-desk-case-meta {
+  display: grid;
+  gap: 5px;
+  text-align: right;
+}
+
+.il-library-plan {
+  margin-top: 34px;
+}
+
+.il-library-plan > details > summary {
+  padding: 12px 0;
+  min-height: 44px;
+  color: var(--text-2);
+}
+
+.il-library-plan .il-plan {
+  margin-top: 18px;
+  max-width: 450px;
+}
+
+.il-interview-workspace .il-case-heading {
+  max-width: none;
+}
+
+.il-interview-workspace .il-case-heading > .il-eyebrow {
+  flex-wrap: wrap;
+  gap: 5px 16px;
+}
+
+.il-interview-workspace .il-case-heading > .il-eyebrow em {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.il-case-spec {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: clamp(20px, 5vw, 75px);
+  margin-block: 24px 14px;
+}
+
+.il-case-spec h2 {
+  color: var(--white);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.il-case-spec p {
+  max-width: 68ch;
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.il-case-spec section + section {
+  padding-inline-start: 18px;
+  border-inline-start: 1px solid var(--line);
+}
+
+.il-case-spec section + section p { font-size: 14px; }
+.il-case-shortcuts { gap: 0 20px; }
+.il-interview-workspace .il-preview-note { margin-top: 5px; }
+.il-interview-workspace .il-task-main,
+.il-desk-workstation { scroll-margin-top: 104px; }
+
+.il-desk-workstation {
+  margin-top: 16px;
+}
+
+.il-desk-toolbox,
+.il-desk-hints {
+  border-bottom: 1px solid var(--line);
+}
+
+.il-desk-toolbox > summary,
+.il-desk-hints > summary {
+  color: var(--text-2);
+  padding: 10px 0;
+  min-height: 44px;
+}
+
+.il-desk-toolbox > summary strong {
+  margin-inline-end: 8px;
+  color: var(--white);
+  font-size: 14px;
+}
+
+.il-desk-toolbox > summary span {
+  font-size: 11px;
+}
+
+.il-desk-hints > summary svg {
+  display: inline-block;
+  vertical-align: text-bottom;
+  margin-inline: 3px;
+  color: var(--amber);
+}
+
+.il-desk-hints ol {
+  margin: 2px 0 15px;
+  padding-inline-start: 24px;
+  color: var(--text-2);
+  line-height: 1.75;
+}
+
+.il-desk-hints ol > li + li {
+  margin-top: 7px;
+}
+
+.il-interview-workspace .il-editorial-ticket-data {
+  margin-block: 15px;
+}
+
+@media (max-width: 760px) {
+  .il-library-head { padding-block: 12px; }
+  .il-desk-group {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding-block: 20px;
+  }
+  .il-desk-group header h3 { max-width: none; }
+  .il-desk-group header p { margin-top: 4px; }
+  .il-desk-list .il-path-row {
+    grid-template-columns: minmax(0, 1fr) 17px;
+    gap: 6px 12px;
+    padding-block: 12px;
+  }
+  .il-desk-case-meta {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    text-align: start;
+  }
+  .il-desk-list .il-path-row > svg { grid-column: 2; grid-row: 1 / span 2; }
+  .il-case-spec {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-block: 16px 8px;
+  }
+  .il-case-spec p, .il-case-spec section + section p { font-size: 14px; }
+  .il-case-spec section + section { padding-inline-start: 10px; }
+  .il-desk-workstation { margin-top: 8px; }
+}

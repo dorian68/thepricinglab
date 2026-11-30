@@ -19,8 +19,8 @@ tpl-workspace/
 From the empty workspace, the current paired feature branches can be cloned with:
 
 ```shell
-git clone --branch codex/2026-11-14-interview-lab https://github.com/dorian68/thepricinglab.git WEBSITE/thepricinglab
-git clone --branch codex/2026-11-14-interview-lab https://github.com/dorian68/thepricinglibrary-rag-practice-engine.git Tools/pricinglibrary_rag_backend
+git clone --branch codex/interview-desk-library https://github.com/dorian68/thepricinglab.git WEBSITE/thepricinglab
+git clone --branch codex/interview-desk-library https://github.com/dorian68/thepricinglibrary-rag-practice-engine.git Tools/pricinglibrary_rag_backend
 cd WEBSITE/thepricinglab
 node scripts/smoke_public_checkout.mjs --prepare-fixtures
 npm ci
@@ -50,7 +50,7 @@ backend checkout uses, in priority order:
 
 1. The manual workflow's `backend_ref` input.
 2. The repository variable `TPL_BACKEND_REF`.
-3. `codex/2026-11-14-interview-lab`, the paired implementation branch.
+3. `tpl-interview-desk-library-2026-11-30`, the paired backend checkpoint.
 
 Set `TPL_BACKEND_REF` to a reviewed backend commit for a reproducible release.
 After integrating the feature, deliberately update that ref/default; do not let
@@ -107,6 +107,10 @@ artifacts. Keep using the full aggregate in the appropriate private validation
 environment; its additional requirements have not been waived.
 
 ## Paired rollback checkpoint
+
+The eight-case desk library is recorded as `tpl-interview-desk-library-2026-11-30`
+in both repositories. Check out that tag in each repository to reproduce the
+same case catalogue, assessment rules and interface.
 
 The validated local interview pilot is recorded by the same immutable tag name,
 `tpl-interview-pilot-2026-11-14`, in both repositories. Restore that tag in each

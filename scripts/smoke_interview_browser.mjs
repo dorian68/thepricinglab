@@ -4,7 +4,8 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 const base = process.env.TPL_LOCAL_TEST_URL || 'http://127.0.0.1:5173';
-const output = path.resolve('../../reports/interview-lab-2026-11-14/technical-browser');
+const output = path.resolve(process.env.TPL_INTERVIEW_EVIDENCE_DIR || '../../reports/interview-lab-2026-11-14/technical-browser');
+const caseIds = ['call-quote', 'dividend-parity', 'delta-hedge', 'gamma-vega', 'time-rates', 'quote-memo', 'rates-zero', 'risk-var'];
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const checks = [], errors = [], external = [];
@@ -45,6 +46,23 @@ try {
   const { page: visitor } = await context('visitor', 390);
   await openCase(visitor, 'call-quote');
   check('public case asks for answers before showing a correction', await visitor.locator('.il-feedback').count() === 0 && await visitor.locator('.il-question input').count() === 2);
+  check('the assignment and capability are visible before the first answer',
+    await visitor.getByRole('heading', {name:'Your assignment', exact:true}).isVisible() &&
+    await visitor.getByRole('heading', {name:'What this tests', exact:true}).isVisible());
+  await visitor.getByRole('link', {name:'Use the desk tools', exact:true}).click();
+  const tools = visitor.getByRole('region', {name:'Working tools', exact:true});
+  const operandA = tools.getByLabel('Working tools a', {exact:true});
+  const operandB = tools.getByLabel('Working tools b', {exact:true});
+  await operandA.waitFor();
+  check('mobile shortcut opens an empty scratch calculator', await operandA.inputValue() === '' && await operandB.inputValue() === '');
+  await operandA.fill('2.5');
+  await operandB.fill('3.25');
+  await tools.getByRole('button', {name:'Calculate', exact:true}).click();
+  await tools.getByLabel('Calculator result', {exact:true}).waitFor();
+  check('manual tools calculate without populating the answer or revealing a correction',
+    await tools.getByLabel('Calculator result', {exact:true}).textContent() === '5.75' &&
+    (await visitor.locator('.il-question input').evaluateAll(inputs => inputs.every(input => input.value === ''))) &&
+    await visitor.locator('.il-feedback').count() === 0);
   check('submission requires a numerical attempt and reasoning', await visitor.getByRole('button', { name: 'Submit & check my answer' }).isDisabled());
   await fill(visitor, [10.4506, .636831]);
   await visitor.getByRole('button', { name: 'Submit & check my answer' }).click();
@@ -68,7 +86,9 @@ try {
   const { page } = await context('learner');
   await page.goto(`${base}/interview`);
   await page.locator('.il-path-row').last().waitFor({ timeout: 60000 });
-  check('verified non-admin sees the complete six-case English pilot', await page.locator('.il-path-row').count() === 6);
+  check('verified non-admin sees the eight cases across three desk groups', await page.locator('.il-path-row').count() === caseIds.length &&
+    await page.getByRole('navigation', {name:'Interview desks'}).getByRole('link').count() === 3);
+  await page.getByText('Plan your preparation', {exact:true}).click();
   await page.getByLabel('Target role', { exact: true }).selectOption('structuring');
   await page.getByLabel('Time per session', { exact: true }).selectOption('45');
   await page.getByRole('button', { name: 'Save my plan', exact: true }).click();
@@ -102,7 +122,13 @@ try {
   check('attempt history grows without replacing older work', beforeReload.attempts.length === initial.attempts.length + 2);
   check('paid legacy content remains protected for the free learner', (await localApi(page, '/courses/greeks/script')).status === 403);
 
+  const trackedTransfer = page.waitForResponse(response => {
+    if (!response.url().endsWith('/interview/session') || response.request().method() !== 'POST') return false;
+    const session = response.request().postDataJSON();
+    return session.case_id === 'delta-hedge' && session.variant === 'transfer' && session.active_seconds === 0;
+  });
   await openCase(page, 'delta-hedge', 'transfer');
+  assert.equal((await trackedTransfer).status(), 200);
   const taskResponse = await localApi(page, '/interview/cases/delta-hedge?variant=transfer');
   const market = taskResponse.data.ticket;
   await page.getByRole('link', { name: 'Open the pricing tool', exact: false }).click();
@@ -131,13 +157,13 @@ try {
   check('retry is explicit and retains the previous response', Number(await fresh.locator('.il-question input').first().inputValue()) === saved.answers.price);
   for (const width of [1440, 390, 320]) {
     await fresh.setViewportSize({ width, height: width < 500 ? 844 : 1000 });
-    for (const id of ['call-quote', 'dividend-parity', 'delta-hedge', 'gamma-vega', 'time-rates', 'quote-memo']) {
+    for (const id of caseIds) {
       await openCase(fresh, id, width === 390 ? 'transfer' : 'primary');
       assert.ok(await fresh.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${id} overflow ${width}`);
       assert.equal(await fresh.locator('.il-question input').count(), (await localApi(fresh, `/interview/cases/${id}?variant=${width === 390 ? 'transfer' : 'primary'}`)).data.questions.length);
     }
-    await fresh.screenshot({ path: path.join(output, `final-memo-${width}.png`), fullPage: true });
-    check(`all six cases render and remain operable without overflow at ${width}px`);
+    await fresh.screenshot({ path: path.join(output, `risk-case-${width}.png`), fullPage: true });
+    check(`all eight cases render and remain operable without overflow at ${width}px`);
   }
   check('no browser runtime errors', errors.length === 0);
   check('test journeys do not call external auth or provider APIs', external.length === 0);
