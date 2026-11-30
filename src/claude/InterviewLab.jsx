@@ -124,6 +124,7 @@ function DeskWorkstation({ task, owner }) {
         <React.Suspense fallback={<p role="status">Loading desk tools…</p>}>
           <InterviewDeskTools storageKey={storageKey} desk={toolDesk}/>
         </React.Suspense>
+        <a className="il-desk-return" href="#il-answer">Back to your analysis</a>
       </details>
       <details className="il-desk-hints">
         <summary><Lightbulb size={15} aria-hidden="true"/> Hints for this case</summary>

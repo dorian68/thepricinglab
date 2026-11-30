@@ -1287,6 +1287,8 @@
   font-size: 11px;
 }
 
+.il-desk-return { display: none; }
+
 .il-desk-hints > summary svg {
   display: inline-block;
   vertical-align: text-bottom;
@@ -1340,4 +1342,13 @@
   .il-case-spec p, .il-case-spec section + section p { font-size: 14px; }
   .il-case-spec section + section { padding-inline-start: 10px; }
   .il-desk-workstation { margin-top: 8px; }
+  .il-desk-return {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 6px;
+    color: var(--text-2);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }

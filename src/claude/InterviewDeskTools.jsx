@@ -312,8 +312,9 @@ export default function InterviewDeskTools({ storageKey, desk = 'equity-derivati
     <div className="idt-tabpanel" role="tabpanel" id={id + '-panel'} aria-labelledby={id + '-tab-' + activeTab} tabIndex={0}>
       {activeTab === 'calculator' && <>
         <form onSubmit={event => run(event, () => setCalculatorResult({ scope, value: evaluateDeskCalculation(draft.calculator) }))}>
-          <div className="idt-field-grid">{field('calculator', 'a', 'a')}
+          <div className="idt-field-grid">
             <ChoiceField label="Operation" value={draft.calculator.operation} onChange={value => update('calculator', 'operation', value)}>{Object.entries(OPERATIONS).map(([value, operation]) => <option key={value} value={value}>{operation.label}</option>)}</ChoiceField>
+            {field('calculator', 'a', 'a')}
             {!OPERATIONS[draft.calculator.operation]?.unary && field('calculator', 'b', 'b')}
           </div><button type="submit" className="idt-run">Calculate</button>
         </form>
