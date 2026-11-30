@@ -32,13 +32,15 @@ async function prepareAnswerForm(page, id, variant = 'primary') {
 const answerForm = page => page.locator('.il-answer-form');
 const deskToolsToggle = page => page.getByRole('button', { name: 'Use the desk tools', exact: true, includeHidden: true });
 const deskToolsPanel = page => page.getByRole('dialog', { name: 'Desk tools', exact: true });
-async function openDeskTools(page) {
-  const toggle = deskToolsToggle(page);
-  await toggle.click();
+async function expectOpenDeskTools(page) {
   const panel = deskToolsPanel(page);
   await panel.waitFor();
-  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  await deskToolsToggle(page).and(page.locator('[aria-expanded="true"]')).waitFor();
   return panel;
+}
+async function openDeskTools(page) {
+  await deskToolsToggle(page).click();
+  return expectOpenDeskTools(page);
 }
 async function expectClosedDeskTools(page, restoreFocus = false) {
   await deskToolsPanel(page).waitFor({ state: 'hidden' });
@@ -53,6 +55,14 @@ const answerTop = page => answerForm(page).evaluate(async element => {
   await document.fonts.ready;
   return element.getBoundingClientRect().top + window.scrollY;
 });
+async function selectReasoningText(reasoning, text) {
+  await reasoning.evaluate((element, selected) => {
+    const start = element.value.indexOf(selected);
+    if (start < 0) throw new Error(`Cannot select missing reasoning text: ${selected}`);
+    element.focus();
+    element.setSelectionRange(start, start + selected.length);
+  }, text);
+}
 async function fill(page, values) {
   const inputs = page.locator('.il-question input');
   assert.equal(await inputs.count(), values.length);
@@ -68,55 +78,68 @@ async function localApi(page, route, method = 'GET', body) {
 }
 try {
   const { page: visitor } = await context('visitor', 390);
+  let previewSubmissions = 0;
+  visitor.on('request', request => {
+    if (request.method() === 'POST' && /\/interview\/(?:preview\/check|attempts)$/.test(new URL(request.url()).pathname)) previewSubmissions += 1;
+  });
   await openCase(visitor, 'call-quote');
   check('public case asks for answers before showing a correction', await visitor.locator('.il-feedback').count() === 0 && await visitor.locator('.il-question input').count() === 2);
-  check('the assignment and capability are visible before the first answer',
-    await visitor.getByRole('heading', {name:'Your assignment', exact:true}).isVisible() &&
-    await visitor.getByRole('heading', {name:'What this tests', exact:true}).isVisible());
+  check('the assignment remains visible and the capability is available before the first answer',
+    await visitor.getByRole('heading', { name: 'Your assignment', exact: true, includeHidden: true }).count() === 1 &&
+    await visitor.getByText(/A salesperson asks for an indicative one-year/).isVisible() &&
+    await visitor.getByRole('heading', { name: 'What this tests', exact: true, includeHidden: true }).count() === 1);
   await expectClosedDeskTools(visitor);
   const initialAnalysisTop = await answerTop(visitor);
   check('the mobile analysis form is present before the tools are opened');
-  const ticketToggle = visitor.getByRole('button', { name: 'Market ticket & hints', exact: true });
-  assert.equal(await ticketToggle.getAttribute('aria-expanded'), 'false');
-  await ticketToggle.click();
-  await visitor.getByRole('region', { name: 'Market ticket', exact: true }).waitFor();
-  await ticketToggle.click();
-  await expectClosedDeskTools(visitor);
-  check('the mobile market ticket opens independently and returns to the same analysis', Math.abs(await answerTop(visitor) - initialAnalysisTop) <= 2);
+  const mobileTicket = visitor.locator('#il-ticket-content');
+  await mobileTicket.waitFor();
+  const [mobileTicketBounds, mobileAnswerBounds] = await Promise.all([mobileTicket.boundingBox(), answerForm(visitor).boundingBox()]);
+  check('the market ticket remains visible above the mobile analysis with tools closed',
+    mobileTicketBounds && mobileAnswerBounds && mobileTicketBounds.y + mobileTicketBounds.height <= mobileAnswerBounds.y + 1);
   const panel = await openDeskTools(visitor);
   const tools = panel.getByRole('region', {name:'Working tools', exact:true});
   await tools.waitFor();
-  const modelTab = tools.getByRole('tab', {name:'Model & sensitivity', exact:true});
+  assert.equal(await tools.getByRole('tablist', { name: 'Working tool', exact: true }).getByRole('tab').count(), 3);
+  const modelTab = tools.getByRole('tab', {name:'Black–Scholes', exact:true});
   check('the optional workbench opens with independent empty inputs', await modelTab.getAttribute('aria-selected') === 'true' &&
     await tools.getByLabel('Working tools Spot', {exact:true}).inputValue() === '' &&
     await tools.evaluate(region => !region.closest('details')) &&
     await tools.locator('[data-illustrative="true"] svg').isVisible() &&
-    await tools.getByLabel('Live option premium', {exact:true}).getAttribute('data-model-value') === '');
+    await tools.getByLabel('Live option premium', {exact:true}).getAttribute('data-model-value') === '' &&
+    await tools.getByLabel('Live delta', {exact:true}).getAttribute('data-secondary-value') === '');
   const premium = tools.getByLabel('Live option premium', {exact:true});
   await tools.getByRole('button', {name:'Load an illustrative example', exact:true}).click();
   const beforeSpotChange = Number(await premium.getAttribute('data-model-value'));
   assert.ok(beforeSpotChange > 0);
   await tools.getByLabel('Working tools Spot', {exact:true}).fill('112');
+  const delta = Number(await tools.getByLabel('Live delta', { exact: true }).getAttribute('data-delta-value'));
+  check('the pricing tab updates premium and delta immediately',
+    Number(await premium.getAttribute('data-model-value')) > beforeSpotChange && delta > 0 && delta < 1);
+  await tools.getByRole('tab', { name: 'Greeks', exact: true }).click();
   const curve = tools.getByRole('group', {name:'Inspect the sensitivity curve', exact:true});
   await curve.waitFor();
   await curve.focus();
   await curve.press('ArrowRight');
-  check('option reprices instantly with live Greeks and keyboard-readable curve data',
-    Number(await premium.getAttribute('data-model-value')) > beforeSpotChange &&
-    await tools.getByText('Inspecting curve', {exact:true}).isVisible() &&
+  check('the Greeks tab offers keyboard-readable curve data and the formulas tab',
+    await tools.getByText('Inspecting curve', {exact:true}).isVisible() && await tools.getByRole('tab', { name: 'Formulas', exact: true }).isVisible() &&
     await tools.getByRole('region', {name:'Sensitivity data'}).getByRole('row').count() === 42);
   await visitor.screenshot({ path: path.join(output, 'workbench-390.png') });
-  await tools.getByRole('tab', {name:'Calculator', exact:true}).click();
-  const operandA = tools.getByLabel('Working tools a', {exact:true});
-  const operandB = tools.getByLabel('Working tools b', {exact:true});
+  const calculatorToggle = tools.getByRole('button', { name: 'Open calculator', exact: true });
+  await calculatorToggle.click();
+  const calculator = tools.getByRole('region', { name: 'Calculator', exact: true });
+  await calculator.waitFor();
+  assert.equal(await calculatorToggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(await calculatorToggle.getAttribute('aria-controls'), await calculator.getAttribute('id'));
+  const operandA = calculator.getByLabel('Working tools a', {exact:true});
+  const operandB = calculator.getByLabel('Working tools b', {exact:true});
   await operandA.waitFor();
   check('scratch calculator is independent of the live model', await operandA.inputValue() === '' && await operandB.inputValue() === '');
   await operandA.fill('2.5');
   await operandB.fill('3.25');
-  await tools.getByRole('button', {name:'Calculate', exact:true}).click();
-  await tools.getByLabel('Calculator result', {exact:true}).waitFor();
+  await calculator.getByRole('button', {name:'Calculate', exact:true}).click();
+  await calculator.getByLabel('Calculator result', {exact:true}).waitFor();
   check('manual tools calculate without populating the answer or revealing a correction',
-    await tools.getByLabel('Calculator result', {exact:true}).textContent() === '5.75' &&
+    await calculator.getByLabel('Calculator result', {exact:true}).textContent() === '5.75' &&
     (await visitor.locator('.il-question input').evaluateAll(inputs => inputs.every(input => input.value === ''))) &&
     await visitor.locator('.il-feedback').count() === 0);
   await operandB.focus();
@@ -126,20 +149,47 @@ try {
   check('submission requires a numerical attempt and reasoning', await visitor.getByRole('button', { name: 'Submit & check my answer' }).isDisabled());
   const draftValue = visitor.locator('.il-question input').first();
   const draftReasoning = visitor.getByLabel('Your reasoning', { exact: true });
-  const draftText = 'The units and the signed exposure guide the interpretation of this price.';
+  const draftText = 'The units and the signed exposure guide the interpretation of this price. I checked \\Delta.';
   await draftValue.fill('10.45');
   await draftReasoning.fill(draftText);
   await openDeskTools(visitor);
-  assert.equal(await tools.getByRole('tab', { name: 'Calculator', exact: true }).getAttribute('aria-selected'), 'true');
+  await calculator.waitFor();
+  assert.equal(await calculatorToggle.getAttribute('aria-expanded'), 'true');
   assert.equal(await operandA.inputValue(), '2.5');
   assert.equal(await operandB.inputValue(), '3.25');
+  await calculator.getByRole('button', { name: /Back to pricing tools$/ }).click();
   await modelTab.click();
   assert.equal(await tools.getByLabel('Working tools Spot', { exact: true }).inputValue(), '112');
   await panel.getByRole('button', { name: 'Close tools', exact: true }).click();
   await expectClosedDeskTools(visitor, true);
-  check('reopening preserves workbench tab, hypotheses, and analysis draft',
+  check('reopening preserves the active calculator, model hypotheses, and analysis draft',
     await draftValue.inputValue() === '10.45' && await draftReasoning.inputValue() === draftText &&
     Math.abs(await answerTop(visitor) - initialAnalysisTop) <= 2 && await visitor.locator('.il-feedback').count() === 0);
+  await selectReasoningText(draftReasoning, 'The units');
+  await answerForm(visitor).getByRole('button', { name: 'Bold', exact: true }).click();
+  assert.equal(await draftReasoning.inputValue(), draftText.replace('The units', '**The units**'));
+  await selectReasoningText(draftReasoning, '\\Delta');
+  await answerForm(visitor).getByRole('button', { name: 'Insert LaTeX', exact: true }).click();
+  const formattedDraft = await draftReasoning.inputValue();
+  assert.match(formattedDraft, /\*\*The units\*\*/);
+  assert.match(formattedDraft, /\$\s*\\Delta\s*\$/);
+  assert.equal(await draftReasoning.getAttribute('maxlength'), '5000');
+  check('reasoning controls insert Markdown and inline LaTeX into the selected text');
+  const previewToggle = answerForm(visitor).getByRole('button', { name: 'Preview reasoning', exact: true });
+  await previewToggle.click();
+  const preview = answerForm(visitor).getByRole('region', { name: 'Reasoning preview', exact: true });
+  await preview.locator('.katex').waitFor();
+  check('the reasoning preview renders bold text and actual math', await preview.locator('strong').filter({ hasText: /^The units$/ }).isVisible());
+  await previewToggle.click();
+
+  await answerForm(visitor).getByRole('button', { name: 'Save draft', exact: true }).click();
+  await visitor.getByText('Draft saved on this device.', { exact: true }).waitFor();
+  assert.equal(previewSubmissions, 0);
+  await visitor.reload();
+  await prepareAnswerForm(visitor, 'call-quote');
+  await expectClosedDeskTools(visitor);
+  check('saving a draft preserves the number and formatted reasoning after reloading without sending an answer',
+    await draftValue.inputValue() === '10.45' && await draftReasoning.inputValue() === formattedDraft && previewSubmissions === 0);
   await fill(visitor, [10.4506, .636831]);
   await visitor.getByRole('button', { name: 'Submit & check my answer' }).click();
   await visitor.locator('[data-interview-feedback]').waitFor();
@@ -165,6 +215,7 @@ try {
   const narrowAnswerTop = await answerTop(narrow);
   const narrowPanel = await openDeskTools(narrow);
   await narrowPanel.getByRole('region', { name: 'Working tools', exact: true }).waitFor();
+  assert.ok(await narrowPanel.evaluate(dialog => dialog.matches(':modal')));
   const narrowBounds = await narrowPanel.boundingBox();
   assert.ok(narrowBounds && narrowBounds.x >= -1 && narrowBounds.x + narrowBounds.width <= 321);
   assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -175,15 +226,21 @@ try {
 
   const { page: desktop } = await context('visitor', 1440);
   await openCase(desktop, 'call-quote');
-  await expectClosedDeskTools(desktop);
-  const desktopPanel = await openDeskTools(desktop);
-  await desktopPanel.getByRole('region', { name: 'Working tools', exact: true }).waitFor();
-  const [analysisBounds, toolBounds] = await Promise.all([answerForm(desktop).boundingBox(), desktopPanel.boundingBox()]);
-  check('1440px shows the analysis and workspace side by side with tools on the right',
+  const desktopPanel = await expectOpenDeskTools(desktop);
+  const desktopTools = desktopPanel.getByRole('region', { name: 'Working tools', exact: true });
+  await desktopTools.waitFor();
+  check('the default desktop dock does not import the case ticket or claim a computed premium',
+    await desktopTools.getByLabel('Working tools Spot', { exact: true }).inputValue() === '' &&
+    await desktopTools.getByLabel('Live option premium', { exact: true }).getAttribute('data-model-value') === '');
+  const [analysisBounds, toolBounds, ticketBounds] = await Promise.all([answerForm(desktop).boundingBox(), desktopPanel.boundingBox(), desktop.locator('#il-ticket-content').boundingBox()]);
+  check('1440px opens the dock on the right by default while the ticket and analysis remain visible',
     analysisBounds && toolBounds && analysisBounds.x + analysisBounds.width <= toolBounds.x + 1 &&
     Math.max(analysisBounds.y, toolBounds.y, 0) < Math.min(analysisBounds.y + analysisBounds.height, toolBounds.y + toolBounds.height, 1000) &&
+    ticketBounds && ticketBounds.y + ticketBounds.height <= analysisBounds.y + 1 &&
+    await desktopPanel.evaluate(dialog => !dialog.matches(':modal')) &&
     await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await desktop.screenshot({ path: path.join(output, 'workbench-1440.png') });
+  await desktopPanel.getByRole('button', { name: 'Close tools', exact: true }).focus();
   await desktop.keyboard.press('Escape');
   await expectClosedDeskTools(desktop, true);
 
@@ -266,7 +323,9 @@ try {
     await fresh.setViewportSize({ width, height: width < 500 ? 844 : 1000 });
     for (const id of caseIds) {
       await openCase(fresh, id, width === 390 ? 'transfer' : 'primary');
-      await expectClosedDeskTools(fresh);
+      if (width === 1440) await expectOpenDeskTools(fresh);
+      else await expectClosedDeskTools(fresh);
+      await fresh.locator('#il-ticket-content').waitFor();
       assert.ok(await fresh.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${id} overflow ${width}`);
       assert.equal(await fresh.locator('.il-question input').count(), (await localApi(fresh, `/interview/cases/${id}?variant=${width === 390 ? 'transfer' : 'primary'}`)).data.questions.length);
     }

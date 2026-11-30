@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, Check, CheckCircle2, ChevronDown, ChevronLeft, Download, Lightbulb, PanelRightOpen, RotateCcw, Target, X } from 'lucide-react';
+import { ArrowRight, BarChart3, Check, CheckCircle2, ChevronLeft, Crosshair, Download, Layers3, Lightbulb, PanelRightOpen, RotateCcw, Target, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getPracticeApiBase } from './practiceEngine';
 import { interviewAuthLink } from '../lib/interviewNavigation.mjs';
+import InterviewCaseAnswer from './InterviewCaseAnswer';
+import InterviewCaseSurface from './InterviewCaseSurface';
 import './interviewLab.css';
 const InterviewPortability=React.lazy(()=>import('./InterviewPortability'));
 const InterviewDeskTools = React.lazy(() => import('./InterviewDeskTools'));
@@ -30,16 +32,7 @@ const caseDesks = {
 };
 const deskOf = item => Object.hasOwn(desks, item?.desk) ? item.desk : caseDesks[item?.case_id || item?.id] || 'quant-foundations';
 const generatorLink = desk => `/exercises${desk ? `?desk=${desk}` : ''}#exercise-generator`;
-const ticketRows = (ticket = {}) => [
-  ['Option', ticket.optionType === 'put' ? 'European put' : 'European call'],
-  ['Spot', `${format(ticket.spot)} ${ticket.currency || 'USD'}`],
-  ['Strike', `${format(ticket.strike)} ${ticket.currency || 'USD'}`],
-  ['Time to expiry', `${format(ticket.maturityYears)} ${ticket.maturityYears === 1 ? 'year' : 'years'} · ACT/365F`],
-  ['Risk-free rate', `${format(100 * ticket.riskFreeRate)}% · continuous`],
-  ['Dividend yield', `${format(100 * ticket.dividendYield)}% · continuous`],
-  ['Annual volatility', `${format(100 * ticket.volatility)}%`],
-  ['Position', `${ticket.position || 'long'} · ${format(ticket.quantity)} × ${format(ticket.multiplier)} units`],
-];
+const caseNumber = number => String(number).padStart(2, '0');
 
 function DeskCatalogue({ cases, attempts, signedIn }) {
   const groups = Object.entries(desks).map(([id, desk]) => ({
@@ -92,30 +85,67 @@ function DeskCatalogue({ cases, attempts, signedIn }) {
   );
 }
 
-function EditorialTicket({ task }) {
-  const rows = ticketRows(task.ticket || {});
-  const cells = data => data.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>);
-  const customRows = task.ticket_fields?.map(({ label, value, unit }) => [label, [value, unit].filter(Boolean).join(' ')]);
-  return <section className="il-ticket il-editorial-ticket" aria-label="Market ticket">
-    <header><h2>Market <em>ticket</em></h2></header>
-    {customRows?.length ? <dl className="il-editorial-ticket-data">{cells(customRows)}</dl> : <>
-      <dl className="il-editorial-ticket-contract">{cells([rows[0], rows[7]])}</dl>
-      <dl className="il-editorial-ticket-core">{cells([rows[1], rows[2], rows[6], rows[3]])}</dl>
-      <dl className="il-editorial-ticket-rates">{cells([rows[4], rows[5]])}</dl>
-    </>}
-    <details><summary>Conventions and model assumptions</summary><ul>{(task.assumptions || []).map(line => <li key={line}>{line}</li>)}{task.ticket?.shocks && <li>Calculator scenarios: spot ±{format(task.ticket.shocks.spotPct)}%, volatility ±{format(task.ticket.shocks.volPoints)} percentage points, and {format(task.ticket.shocks.days)} days forward. Use the direction requested in the brief.</li>}</ul></details>
-  </section>;
+function EditorialTicket({ task, reviewing, signedIn }) {
+  const ticket = task.ticket;
+  const customRows = task.ticket_fields?.map(({ label, value, unit }) => [label, [value ?? '', unit || ''].join(' ').trim()]);
+  const quote = value => `${format(value)} ${ticket.currency || 'USD'}`;
+  const rows = customRows?.length ? customRows : ticket ? [
+    ['Spot (S)', quote(ticket.spot)],
+    ['Strike (K)', quote(ticket.strike)],
+    ['Vol (σ)', `${format(100 * ticket.volatility)} %`],
+    ['Maturity (T)', `${format(ticket.maturityYears)} ${ticket.maturityYears === 1 ? 'year' : 'years'}`],
+    ['Rate (r)', `${format(100 * ticket.riskFreeRate)} %`],
+    ['Dividend (q)', `${format(100 * ticket.dividendYield)} %`],
+  ] : [];
+  return (
+    <div id="il-ticket-content" className="il-case-ticket">
+      <section className="il-ticket-tape" aria-labelledby="il-market-ticket-title">
+        <div className="il-ticket-tape-title"><Crosshair size={23} aria-hidden="true"/><h2 id="il-market-ticket-title">Market ticket</h2></div>
+        <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      </section>
+      <div className="il-ticket-notes">
+        <details>
+          <summary>Conventions and model assumptions</summary>
+          <ul>
+            {ticket?.optionType && <li>European {ticket.optionType} · {ticket.position || 'long'} · {format(ticket.quantity)} × {format(ticket.multiplier)} units · ACT/365F. Rates and dividend yield are continuously compounded.</li>}
+            {(task.assumptions || []).map(line => <li key={line}>{line}</li>)}
+            {ticket?.shocks && <li>Calculator scenarios: spot ±{format(ticket.shocks.spotPct)}%, volatility ±{format(ticket.shocks.volPoints)} percentage points, and {format(ticket.shocks.days)} days forward. Use the direction requested in the brief.</li>}
+          </ul>
+        </details>
+        <details>
+          <summary><h2>What this tests</h2></summary>
+          <p>{task.concept_note}</p>
+        </details>
+        <a className="il-case-skip" href="#il-answer">{reviewing ? 'Go to the correction' : 'Go to your answer'}</a>
+        {!signedIn && <span className="il-preview-note">Free preview · sign in to save results.</span>}
+      </div>
+    </div>
+  );
 }
 
-function DeskResources({ task }) {
+function CaseHeading({ task, cases, caseOrder }) {
+  const quote = task.id === 'call-quote';
+  const quoteType = task.ticket?.optionType === 'put' ? 'put' : 'call';
+  const caseTitle = quote ? <>Price a European <em>{quoteType}.</em></> : task.title;
   return (
-    <div className="il-desk-resources">
-      <details className="il-desk-hints">
-        <summary><Lightbulb size={15} aria-hidden="true"/> Hints for this case</summary>
-        <ol>{(task.hints || []).map(line => <li key={line}>{line}</li>)}</ol>
-      </details>
-      {task.tool_url && <Link className="il-tool-link" to={task.tool_url}>Open the pricing tool <ArrowRight size={15} aria-hidden="true"/></Link>}
-    </div>
+    <header className="il-case-heading il-case-intro" data-case={task.id} data-variant={task.variant}>
+      <div className="il-case-index">
+        <div className="il-case-crumb"><Link to="/interview">Interview Lab</Link><span aria-hidden="true">/</span><span>{desks[deskOf(task)].name}</span></div>
+        {caseOrder && <nav className="il-case-position" aria-label="Interview case navigation">
+          <span>{caseNumber(caseOrder)} / {caseNumber(cases.length)}</span>
+          {cases.map(item => <Link key={item.id} to={taskLink(item.id === task.id ? task : item)} title={item.title} aria-label={item.title}
+            aria-current={item.id === task.id ? 'location' : undefined}/>)}
+        </nav>}
+      </div>
+      <div className="il-case-brief">
+        {task.ticket?.optionType && <InterviewCaseSurface/>}
+        <div className="il-case-brief-copy">
+          <div className="il-case-emblem">{caseOrder ? `Case ${caseNumber(caseOrder)} · ` : ''}{task.skill}{task.variant === 'transfer' && ' · Transfer'}</div>
+          <h1>{caseTitle}</h1>
+          <section aria-label="Your assignment"><h2 className="il-sr-only">Your assignment</h2><p>{task.brief}</p></section>
+        </div>
+      </div>
+    </header>
   );
 }
 
@@ -126,9 +156,8 @@ function showDeskTools(dialog, docked) {
   else dialog.showModal();
 }
 
-function CaseWorkArea({ task, owner, reviewing, children }) {
+function CaseWorkArea({ task, owner, reviewing, cases, caseOrder, signedIn, children }) {
   const { hash } = useLocation();
-  const [ticketOpen, setTicketOpen] = useState(false);
   const [toolsState, setToolsState] = useState('unopened');
   const dialogRef = useRef(null);
   const launcherRef = useRef(null);
@@ -137,8 +166,15 @@ function CaseWorkArea({ task, owner, reviewing, children }) {
 
   const openTools = useCallback(() => {
     const dialog = dialogRef.current;
-    if (dialog.open) return;
+    if (!dialog || dialog.open) return;
     showDeskTools(dialog, window.matchMedia(dockedToolsQuery).matches);
+    setToolsState('open');
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!window.matchMedia(dockedToolsQuery).matches) return;
+    // Open the wide side panel without stealing focus from the case on entry.
+    dialogRef.current.open = true;
     setToolsState('open');
   }, []);
 
@@ -163,28 +199,31 @@ function CaseWorkArea({ task, owner, reviewing, children }) {
   }, []);
 
   return (
-    <div className="il-case-grid il-answer-workspace" data-deliverable={task.id === 'quote-memo' ? 'memo' : 'calculation'}>
-      <aside className="il-case-context" aria-label="Market ticket and resources" data-ticket-open={ticketOpen}>
-        <button type="button" className="il-ticket-toggle" aria-expanded={ticketOpen} aria-controls="il-ticket-content" onClick={() => setTicketOpen(open => !open)}>
-          Market ticket &amp; hints <ChevronDown aria-hidden="true" size={16}/>
-        </button>
-        <div id="il-ticket-content">
-          <EditorialTicket task={task}/>
-          <DeskResources task={task}/>
-        </div>
-      </aside>
-      <section className="il-task-main" id="il-answer" aria-labelledby="il-answer-title" tabIndex={-1}>
-        <div className="il-worksheet-toolbar">
-          <h2 id="il-answer-title">{reviewing ? 'Your correction' : 'Your analysis'}</h2>
-          <button type="button" ref={launcherRef} className="il-tools-toggle" aria-label="Use the desk tools" aria-controls="il-desk-tools" aria-expanded={toolsState === 'open'} onClick={() => {
-            if (dialogRef.current.open) dialogRef.current.close();
-            else openTools();
-          }}>
-            <PanelRightOpen size={16} aria-hidden="true"/> Desk tools
-          </button>
-        </div>
-        {children}
-      </section>
+    <div className="il-answer-workspace" data-deliverable={task.id === 'quote-memo' ? 'memo' : 'calculation'}>
+      <div className="il-case-worksheet">
+        <CaseHeading task={task} cases={cases} caseOrder={caseOrder}/>
+        <EditorialTicket task={task} reviewing={reviewing} signedIn={signedIn}/>
+        <section className="il-task-main" id="il-answer" aria-labelledby="il-answer-title" tabIndex={-1}>
+          <div className="il-worksheet-toolbar">
+            <h2 id="il-answer-title"><Layers3 size={30} aria-hidden="true"/>{reviewing ? 'Your correction' : 'Your analysis'}</h2>
+            <button type="button" ref={launcherRef} className="il-tools-toggle" aria-label="Use the desk tools" aria-haspopup="dialog" aria-controls="il-desk-tools" aria-expanded={toolsState === 'open'} onClick={() => {
+              if (dialogRef.current.open) dialogRef.current.close();
+              else openTools();
+            }}>
+              <PanelRightOpen size={16} aria-hidden="true"/> Desk tools
+            </button>
+          </div>
+          {children}
+          <div className="il-case-related">
+            {reviewing && <details className="il-desk-hints">
+              <summary><Lightbulb size={15} aria-hidden="true"/> Hints for this case</summary>
+              <ol>{(task.hints || []).map(hint => <li key={hint}>{hint}</li>)}</ol>
+            </details>}
+            {task.tool_url && <Link className="il-generate-link" to={task.tool_url}>Open the pricing tool <ArrowRight size={14} aria-hidden="true"/></Link>}
+            <Link className="il-generate-link" to={generatorLink(deskOf(task))}>Create another exercise for this desk <ArrowRight size={14} aria-hidden="true"/></Link>
+          </div>
+        </section>
+      </div>
       <dialog ref={dialogRef} className="il-desk-panel" id="il-desk-tools" aria-labelledby="il-desk-panel-title"
         onClose={({ currentTarget }) => {
           if (currentTarget.open) return;
@@ -197,9 +236,12 @@ function CaseWorkArea({ task, owner, reviewing, children }) {
           event.currentTarget.close();
         }}>
         <header className="il-desk-panel-header">
-          <h2 id="il-desk-panel-title">Desk tools</h2>
+          <div>
+            <h2 id="il-desk-panel-title"><BarChart3 size={24} aria-hidden="true"/> Desk tools</h2>
+            <p>Independent instruments for pricing and risk.</p>
+          </div>
           <button type="button" className="il-tools-close" aria-label="Close tools" onClick={() => dialogRef.current.close()}>
-            Close <X size={16} aria-hidden="true"/>
+            <X size={21} aria-hidden="true"/>
           </button>
         </header>
         <div className="il-desk-panel-content">
@@ -318,6 +360,7 @@ function InterviewWorkspace({ auth }) {
   const owner = auth.user?.id || 'preview';
   const caseId = location.pathname.split('/').filter(Boolean)[1] || '';
   const variant = new URLSearchParams(location.search).get('variant') === 'transfer' ? 'transfer' : 'primary';
+  const draftKey = `tpl.interview.draft.v1:${owner}:${caseId}:${variant}`;
   const [catalog, setCatalog] = useState(null);
   const [state, setState] = useState(null);
   const [stateError, setStateError] = useState('');
@@ -358,13 +401,13 @@ function InterviewWorkspace({ auth }) {
       if (!live) return;
       setTask(data);
       try {
-        const draft = JSON.parse(localStorage.getItem(`tpl.interview.draft.v1:${owner}:${caseId}:${variant}`) || 'null');
+        const draft = JSON.parse(localStorage.getItem(draftKey) || 'null');
         if (draft) { setAnswers(draft.answers || {}); setReasoning(typeof draft.reasoning === 'string' ? draft.reasoning : ''); }
       } catch { /* A blocked or old draft does not prevent practice. */ }
       if (token) callInterview('/session', token, { case_id: caseId, variant, active_seconds: 0, client_request_id: makeId() }).catch(cause => { if (live) setStateError(cause.message); });
     }).catch(cause => { if (live) { setError(cause.message); setTaskErrorStatus(cause.status || 503); } }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [caseId, variant, token, owner, auth.isLoading, reloadKey]);
+  }, [caseId, variant, token, draftKey, auth.isLoading, reloadKey]);
 
   useEffect(() => {
     if (!task || !token || !state || task.id !== caseId || task.variant !== variant) return;
@@ -375,11 +418,20 @@ function InterviewWorkspace({ auth }) {
     if (latest) { setAnswers(latest.answers || {}); setReasoning(latest.reasoning || ''); setAttempt(latest); }
   }, [task, state, token, owner, caseId, variant]);
 
+  const persistDraft = useCallback(() => {
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({ answers, reasoning }));
+      return true;
+    } catch {
+      return false;
+    }
+  }, [draftKey, answers, reasoning]);
+
   // A submitted answer is immutable on the server. The form draft is device-local.
   useEffect(() => {
     if (!task || task.id !== caseId || task.variant !== variant) return;
-    try { localStorage.setItem(`tpl.interview.draft.v1:${owner}:${caseId}:${variant}`, JSON.stringify({ answers, reasoning })); } catch { /* Server attempts still work without browser storage. */ }
-  }, [task, answers, reasoning, owner, caseId, variant]);
+    persistDraft();
+  }, [task, caseId, variant, persistDraft]);
 
   // Count only visible, focused use with recent input, never time with a hidden tab.
   useEffect(() => {
@@ -469,35 +521,18 @@ function InterviewWorkspace({ auth }) {
       </section>
       {token && <><section className="il-record"><div><h2>A record of what you actually did.</h2><p>Export your original answers, calculated feedback and self-reviews. Observed active use: {Math.floor((metrics.active_seconds || 0) / 60)} min, excluding hidden or idle tabs. This is a learning record, not a certification.</p></div><button className="btn btn-outline" onClick={exportReport} disabled={busy}><Download size={15}/>Export my practice report</button></section><React.Suspense fallback={<p role="status">Loading portable practice files…</p>}><InterviewPortability token={token} state={state}/></React.Suspense></>}
     </> : <>
-      <div className="il-case-top"><Link to="/interview"><ChevronLeft size={15}/>Desk library</Link><span>{caseOrder ? `CASE ${caseOrder} OF ${cases.length} · ` : ''}{variant === 'transfer' ? 'TRANSFER CASE' : 'PRIMARY CASE'}</span></div>
+      {!taskMatches && <div className="il-case-top"><Link to="/interview"><ChevronLeft size={15}/>Desk library</Link><span>{variant === 'transfer' ? 'TRANSFER CASE' : 'PRIMARY CASE'}</span></div>}
       {taskPending && <p className="il-loading" role="status">Opening your case…</p>}
-      {taskMatches && <>
-        <header className="il-case-heading" data-case={task.id} data-variant={task.variant}>
-          <div className="il-eyebrow"><span>{desks[deskOf(task)].name}</span><em>{task.skill}</em></div>
-          <h1>{task.title}</h1>
-          <div className="il-case-spec">
-            <section aria-label="Your assignment"><h2>Your assignment</h2><p>{task.brief}</p></section>
-            <section aria-label="What this tests"><h2>What this tests</h2><p>{task.concept_note}</p></section>
-          </div>
-          <div className="il-case-jump">
-            <nav className="il-case-shortcuts" aria-label="Case sections">
-              <a href="#il-answer">{visibleAttempt ? 'Go to the correction' : 'Go to your answer'}</a>
-            </nav>
-            {!token && <span className="il-preview-note">Free preview · sign in to save results.</span>}
-          </div>
-        </header>
-        <CaseWorkArea key={`${task.id}:${task.variant}`} task={task} owner={owner} reviewing={Boolean(visibleAttempt)}>
-          {token && !state && !stateError ? <p className="il-loading" role="status">Restoring your saved work…</p> : !visibleAttempt ? <form className="il-answer-form" aria-labelledby="il-answer-title" onSubmit={submit}><p className="il-muted">Enter values in the units shown, then explain your method. After the model checks your numbers, review your reasoning against the correction.</p>
-            <div className="il-numerical-questions">{task.questions.map(question => <label key={question.id} className="il-question"><span>{question.label}</span><div><input aria-label={question.label} type="number" step="any" required value={answers[question.id] ?? ''} onChange={e => setAnswers({ ...answers, [question.id]: e.target.value })}/><strong>{question.unit}</strong></div><small>Absolute tolerance ±{format(question.tolerance_abs)} {question.unit}</small></label>)}</div>
-            <label className="il-reasoning"><span className="il-editorial-reasoning-prompt">{task.reasoning_prompt || 'Explain the assumptions, the decision and one limitation.'}</span><textarea aria-label="Your reasoning" required minLength={40} maxLength={5000} rows={6} value={reasoning} onChange={e => setReasoning(e.target.value)} placeholder="Explain how you reached your answer and what you would tell the interviewer."/><small>At least 40 characters and eight words. If you used a calculator, say which inputs and method you used.</small></label>
-            <div className="il-actions"><button type="submit" className="btn btn-primary" disabled={!ready || busy}>{busy ? 'Checking your answer…' : previousAttempts.length ? 'Submit a reviewed retry' : 'Submit & check my answer'} <ArrowRight size={16}/></button><span className="il-muted">{token ? 'Submitted attempts are saved to your account' : 'Preview only · not saved'}</span></div>
-            {token && <details className="il-disclosure"><summary>Prefer to study the reference first?</summary><p>Opening the reference marks this version as reviewed. A later answer to it will not count as an independent pass. You can still test a fresh transfer case.</p><button type="button" className="btn btn-outline" onClick={reveal} disabled={busy}>Reveal reference · study only</button></details>}
-          </form> : <Feedback key={visibleAttempt.id} attempt={visibleAttempt} task={task} token={token} onReviewed={() => refreshState().catch(cause => setError(cause.message))} onError={setError}/>}
+      {taskMatches &&
+        <CaseWorkArea key={`${task.id}:${task.variant}`} task={task} owner={owner} reviewing={Boolean(visibleAttempt)} cases={cases} caseOrder={caseOrder} signedIn={Boolean(token)}>
+          {token && !state && !stateError ? <p className="il-loading" role="status">Restoring your saved work…</p> : !visibleAttempt ?
+            <InterviewCaseAnswer task={task} answers={answers} reasoning={reasoning} onReasoning={setReasoning}
+              onAnswer={(id, value) => setAnswers(current => ({ ...current, [id]: value }))}
+              onSave={persistDraft} onSubmit={submit} onReveal={reveal} ready={ready} busy={busy} retry={previousAttempts.length > 0} signedIn={Boolean(token)}/>
+            : <Feedback key={visibleAttempt.id} attempt={visibleAttempt} task={task} token={token} onReviewed={() => refreshState().catch(cause => setError(cause.message))} onError={setError}/>}
           {previousAttempts.length > 0 && <details className="il-history"><summary>{previousAttempts.length} saved attempt{previousAttempts.length > 1 ? 's' : ''} for this version</summary>{previousAttempts.map(item => <button type="button" key={item.id} onClick={() => setAttempt(item)}><span>{item.created_at ? new Date(typeof item.created_at === 'number' ? item.created_at * 1000 : item.created_at).toLocaleString('en-GB') : 'Saved attempt'} · {item.numerical_pass ? 'Numerical check passed' : 'Needs review'}</span><small>{item.independent ? 'Independent' : 'Reviewed'}</small></button>)}</details>}
           {visibleAttempt && <button className="btn btn-ghost il-retry" onClick={() => { restoredPhase.current = `${owner}:${caseId}:${variant}`; setAttempt(null); submitKey.current = null; }}><RotateCcw size={14}/>Practise this version again · reviewed retry</button>}
-        </CaseWorkArea>
-        <Link className="il-generate-link il-related-exercise" to={generatorLink(deskOf(task))}>Create another exercise for this desk <ArrowRight size={14} aria-hidden="true"/></Link>
-      </>}
+        </CaseWorkArea>}
       {!taskPending && !taskMatches && <div className="il-unavailable"><h1>{accountRequired ? 'Continue with a verified account.' : taskErrorStatus === 404 ? 'That case was not found.' : 'This case could not be opened.'}</h1><p>{accountRequired ? 'The free first case remains available. A verified account opens the full desk library and saves your attempts.' : 'Your current draft is kept on this device. Retry below, or return to the desk library.'}</p><div className="il-actions">{accountRequired ? <><Link className="btn btn-primary" to="/interview/call-quote">Try the free case</Link><Link className="btn btn-outline" to={interviewAuthLink('signup', caseId, variant)}>Create a free account</Link><Link to={interviewAuthLink('login', caseId, variant)}>Sign in</Link></> : <Link className="btn btn-outline" to="/interview">Desk library</Link>}</div></div>}
     </>}
     {(error || stateError) && <div className="il-error" role="alert"><p>{error || stateError}</p><button type="button" className="btn btn-outline" onClick={() => { if (error) setReloadKey(key => key + 1); else refreshState().catch(cause => setStateError(cause.message)); }}>{error ? 'Retry practice' : 'Retry saved progress'}</button>{!token && <Link to={interviewAuthLink('login', caseId, variant)} style={{marginLeft:16}}>Sign in</Link>}</div>}
