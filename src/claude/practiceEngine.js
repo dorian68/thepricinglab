@@ -1550,26 +1550,26 @@ export async function generateAiDeskExercise(input) {
     language: request.language,
   };
 
-  try {
-    const response = await fetch(`${getPracticeApiBase()}/agent/exercise`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...bearerHeaders(platformAccessToken) },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(90000),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const detail = Array.isArray(data.detail) ? data.detail.map(item=>item.msg).join(' ') : data.detail;
-      const error = new Error(({401:'Votre session a expiré. Reconnectez-vous pour créer un exercice.',403:'Votre accès ne permet pas cette création. Vérifiez votre abonnement.',429:'Trop de demandes. Patientez avant de réessayer.'})[response.status] || detail || 'La création est indisponible. Réessayez.');
-      error.status = response.status;
-      throw error;
-    }
-    try { storage?.removeItem(attemptKey); } catch { /* No credentials are cached. */ }
-    return normalizeGeneratedExercise(data, request, data.sources?.length && data.metadata?.source_grounded !== false ? 'rag' : 'backend');
-  } catch (error) {
-    if (error.status && error.status < 500) throw error;
-    return buildLocalDeskExercise(request, error);
+  const response = await fetch(`${getPracticeApiBase()}/agent/exercise`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...bearerHeaders(platformAccessToken) },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(90000),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = Array.isArray(data?.detail) ? data.detail.map(item=>item.msg).join(' ') : data?.detail;
+    const error = new Error(({401:'Your session expired. Sign in to create an exercise.',403:'Creating an exercise requires a plan with exercise access.',429:'Too many requests. Wait a moment and try again.'})[response.status] || detail || 'The practice service could not create this exercise.');
+    error.status = response.status;
+    throw error;
   }
+  if (typeof data?.content !== 'string' || !data.content.trim()) throw new Error('The practice service returned an unreadable response.');
+  try { storage?.removeItem(attemptKey); } catch { /* No credentials are cached. */ }
+  return normalizeGeneratedExercise(data, request, data.sources?.length && data.metadata?.source_grounded !== false ? 'rag' : 'backend');
+}
+
+export function openOfflineDeskReference(input, error) {
+  return buildLocalDeskExercise(normalizeGeneratorInput(input), error);
 }
 
 function normalizeGeneratorInput(input) {

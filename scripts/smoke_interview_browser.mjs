@@ -49,12 +49,34 @@ try {
   check('the assignment and capability are visible before the first answer',
     await visitor.getByRole('heading', {name:'Your assignment', exact:true}).isVisible() &&
     await visitor.getByRole('heading', {name:'What this tests', exact:true}).isVisible());
-  await visitor.getByRole('link', {name:'Use the desk tools', exact:true}).click();
   const tools = visitor.getByRole('region', {name:'Working tools', exact:true});
+  await tools.waitFor();
+  const modelTab = tools.getByRole('tab', {name:'Model & sensitivity', exact:true});
+  check('mobile case opens a live workbench with independent empty inputs', await modelTab.getAttribute('aria-selected') === 'true' &&
+    await tools.getByLabel('Working tools Spot', {exact:true}).inputValue() === '' &&
+    await tools.evaluate(region => !region.closest('details')) &&
+    await tools.locator('[data-illustrative="true"] svg').isVisible() &&
+    await tools.getByLabel('Live option premium', {exact:true}).getAttribute('data-model-value') === '');
+  await visitor.getByRole('link', {name:'Use the desk tools', exact:true}).click();
+  const premium = tools.getByLabel('Live option premium', {exact:true});
+  await tools.getByRole('button', {name:'Load an illustrative example', exact:true}).click();
+  const beforeSpotChange = Number(await premium.getAttribute('data-model-value'));
+  assert.ok(beforeSpotChange > 0);
+  await tools.getByLabel('Working tools Spot', {exact:true}).fill('112');
+  const curve = tools.getByRole('group', {name:'Inspect the sensitivity curve', exact:true});
+  await curve.waitFor();
+  await curve.focus();
+  await curve.press('ArrowRight');
+  check('option reprices instantly with live Greeks and keyboard-readable curve data',
+    Number(await premium.getAttribute('data-model-value')) > beforeSpotChange &&
+    await tools.getByText('Inspecting curve', {exact:true}).isVisible() &&
+    await tools.getByRole('region', {name:'Sensitivity data'}).getByRole('row').count() === 42);
+  await visitor.screenshot({ path: path.join(output, 'workbench-390.png'), fullPage: true });
+  await tools.getByRole('tab', {name:'Calculator', exact:true}).click();
   const operandA = tools.getByLabel('Working tools a', {exact:true});
   const operandB = tools.getByLabel('Working tools b', {exact:true});
   await operandA.waitFor();
-  check('mobile shortcut opens an empty scratch calculator', await operandA.inputValue() === '' && await operandB.inputValue() === '');
+  check('scratch calculator is independent of the live model', await operandA.inputValue() === '' && await operandB.inputValue() === '');
   await operandA.fill('2.5');
   await operandB.fill('3.25');
   await tools.getByRole('button', {name:'Calculate', exact:true}).click();
@@ -63,6 +85,7 @@ try {
     await tools.getByLabel('Calculator result', {exact:true}).textContent() === '5.75' &&
     (await visitor.locator('.il-question input').evaluateAll(inputs => inputs.every(input => input.value === ''))) &&
     await visitor.locator('.il-feedback').count() === 0);
+  await visitor.getByRole('link', {name:'Back to your analysis', exact:true}).click();
   check('submission requires a numerical attempt and reasoning', await visitor.getByRole('button', { name: 'Submit & check my answer' }).isDisabled());
   await fill(visitor, [10.4506, .636831]);
   await visitor.getByRole('button', { name: 'Submit & check my answer' }).click();
@@ -88,6 +111,9 @@ try {
   await page.locator('.il-path-row').last().waitFor({ timeout: 60000 });
   check('verified non-admin sees the eight cases across three desk groups', await page.locator('.il-path-row').count() === caseIds.length &&
     await page.getByRole('navigation', {name:'Interview desks'}).getByRole('link').count() === 3);
+  check('Interview Lab offers the generator separately, including the established Rates brief',
+    await page.getByRole('link', {name:'Create a custom exercise', exact:true}).getAttribute('href') === '/exercises#exercise-generator' &&
+    await page.getByRole('link', {name:'Create a case for Rates', exact:true}).getAttribute('href') === '/exercises?desk=rates#exercise-generator');
   await page.getByText('Plan your preparation', {exact:true}).click();
   await page.getByLabel('Target role', { exact: true }).selectOption('structuring');
   await page.getByLabel('Time per session', { exact: true }).selectOption('45');

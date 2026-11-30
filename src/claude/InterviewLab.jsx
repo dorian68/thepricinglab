@@ -29,6 +29,7 @@ const caseDesks = {
   'risk-var': 'market-risk',
 };
 const deskOf = item => Object.hasOwn(desks, item?.desk) ? item.desk : caseDesks[item?.case_id || item?.id] || 'quant-foundations';
+const generatorLink = desk => `/exercises${desk ? `?desk=${desk}` : ''}#exercise-generator`;
 const ticketRows = (ticket = {}) => [
   ['Option', ticket.optionType === 'put' ? 'European put' : 'European call'],
   ['Spot', `${format(ticket.spot)} ${ticket.currency || 'USD'}`],
@@ -58,6 +59,7 @@ function DeskCatalogue({ cases, attempts, signedIn }) {
           <header>
             <h3 id={`il-desk-label-${group.id}`}>{group.name}</h3>
             <p>{group.description}</p>
+            <Link className="il-generate-link" to={generatorLink(group.id)}>Create a case for {group.name} <ArrowRight size={14} aria-hidden="true"/></Link>
           </header>
           <ul className="il-desk-list">
             {group.cases.map(item => {
@@ -106,26 +108,21 @@ function EditorialTicket({ task }) {
 }
 
 function DeskWorkstation({ task, owner }) {
-  const [open, setOpen] = useState(() => window.matchMedia('(min-width: 1000px)').matches);
   const storageKey = `tpl.interview.tools.v1:${owner}:${task.id}:${task.variant}`;
   const toolDesk = task.ticket?.optionType ? 'equity-derivatives' : deskOf(task);
-  useEffect(() => {
-    const openFromShortcut = () => {
-      if (window.location.hash === '#il-desk-tools') setOpen(true);
-    };
-    openFromShortcut();
-    window.addEventListener('hashchange', openFromShortcut);
-    return () => window.removeEventListener('hashchange', openFromShortcut);
-  }, []);
   return (
     <div className="il-desk-workstation" id="il-desk-tools" tabIndex={-1}>
-      <details className="il-desk-toolbox" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-        <summary><strong>Desk tools</strong><span>Calculate, plot or look up a formula</span></summary>
-        <React.Suspense fallback={<p role="status">Loading desk tools…</p>}>
-          <InterviewDeskTools storageKey={storageKey} desk={toolDesk}/>
-        </React.Suspense>
-        <a className="il-desk-return" href="#il-answer">Back to your analysis</a>
-      </details>
+      <React.Suspense fallback={<p role="status">Loading desk tools…</p>}>
+        <InterviewDeskTools storageKey={storageKey} desk={toolDesk}/>
+      </React.Suspense>
+      <a className="il-desk-return" href="#il-answer">Back to your analysis <ArrowRight size={14} aria-hidden="true"/></a>
+    </div>
+  );
+}
+
+function DeskResources({ task }) {
+  return (
+    <div className="il-desk-resources">
       <details className="il-desk-hints">
         <summary><Lightbulb size={15} aria-hidden="true"/> Hints for this case</summary>
         <ol>{(task.hints || []).map(line => <li key={line}>{line}</li>)}</ol>
@@ -377,6 +374,10 @@ function InterviewWorkspace({ auth }) {
           {!token && <small>Try the first case as a visitor. Sign in with a verified account to open the full library and save your attempts.</small>}
         </section>
       </header>
+      <section className="il-custom-practice" aria-labelledby="il-custom-practice-title">
+        <div><h2 id="il-custom-practice-title">Bring <em>your own question.</em></h2><p>Choose a topic or describe a trade. The practice generator uses the finance library to build an exercise you can work through at your own pace.</p></div>
+        <div><Link className="il-generate-link" to={generatorLink()}>Create a custom exercise <ArrowRight size={18} aria-hidden="true"/></Link><small>Starter plan or above</small></div>
+      </section>
       {!catalog && !error && <p role="status">Loading the case library…</p>}
       {cases.length > 0 && <DeskCatalogue cases={cases} attempts={state?.attempts || []} signedIn={!!token}/>}
       <section className="il-library-plan" aria-label="Preparation settings">
@@ -404,11 +405,14 @@ function InterviewWorkspace({ auth }) {
           </nav>
           {!token && <span className="il-preview-note">Free preview · your result is not saved. Sign in for progress across devices.</span>}
         </header>
-        <div className="il-case-grid" data-deliverable={task.id === 'quote-memo' ? 'memo' : 'calculation'}>
-          <aside className="il-case-context" aria-label="Market ticket and desk tools">
+        <div className="il-case-deck">
+          <aside className="il-case-context" aria-label="Market ticket and resources">
             <EditorialTicket task={task}/>
-            <DeskWorkstation key={`${task.id}:${task.variant}`} task={task} owner={owner}/>
+            <DeskResources task={task}/>
           </aside>
+          <DeskWorkstation key={`${task.id}:${task.variant}`} task={task} owner={owner}/>
+        </div>
+        <div className="il-case-grid il-analysis-grid" data-deliverable={task.id === 'quote-memo' ? 'memo' : 'calculation'}>
           <div className="il-task-main" id="il-answer" tabIndex={-1}>
           {token && !state && !stateError ? <p className="il-loading" role="status">Restoring your saved work…</p> : !visibleAttempt ? <form className="il-answer-form" onSubmit={submit}><h2>Your analysis</h2><p className="il-muted">Enter the requested values in the units shown, then explain how you reached them. We check the numbers against the model. You review your reasoning against the correction.</p>
             <div className="il-numerical-questions">{task.questions.map(question => <label key={question.id} className="il-question"><span>{question.label}</span><div><input aria-label={question.label} type="number" step="any" required value={answers[question.id] ?? ''} onChange={e => setAnswers({ ...answers, [question.id]: e.target.value })}/><strong>{question.unit}</strong></div><small>Absolute tolerance ±{format(question.tolerance_abs)} {question.unit}</small></label>)}</div>
@@ -420,6 +424,7 @@ function InterviewWorkspace({ auth }) {
           {visibleAttempt && <button className="btn btn-ghost il-retry" onClick={() => { restoredPhase.current = `${owner}:${caseId}:${variant}`; setAttempt(null); submitKey.current = null; }}><RotateCcw size={14}/>Practise this version again · reviewed retry</button>}
           </div>
         </div>
+        <Link className="il-generate-link il-related-exercise" to={generatorLink(deskOf(task))}>Create another exercise for this desk <ArrowRight size={14} aria-hidden="true"/></Link>
       </>}
       {!taskPending && !taskMatches && <div className="il-unavailable"><h1>{accountRequired ? 'Continue with a verified account.' : taskErrorStatus === 404 ? 'That case was not found.' : 'This case could not be opened.'}</h1><p>{accountRequired ? 'The free first case remains available. A verified account opens the full desk library and saves your attempts.' : 'Your current draft is kept on this device. Retry below, or return to the desk library.'}</p><div className="il-actions">{accountRequired ? <><Link className="btn btn-primary" to="/interview/call-quote">Try the free case</Link><Link className="btn btn-outline" to={interviewAuthLink('signup', caseId, variant)}>Create a free account</Link><Link to={interviewAuthLink('login', caseId, variant)}>Sign in</Link></> : <Link className="btn btn-outline" to="/interview">Desk library</Link>}</div></div>}
     </>}

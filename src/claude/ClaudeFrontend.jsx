@@ -87,6 +87,7 @@ import {
   SURVIVAL_QUESTIONS,
   exerciseDescription,
   generateAiDeskExercise,
+  openOfflineDeskReference,
   getExerciseById,
   getEntitlement,
   getPracticeApiBase,
@@ -1650,10 +1651,10 @@ function useEntitlement() {
     has: (required)=> required==='free' ? true : (auth?.hasPlan ? auth.hasPlan(required) : false),
   };
 }
-function LockPanel({required, what='This content', headingLevel=2}) {
+function LockPanel({required, what='This content', headingLevel=2, signupTo='/auth/signup?next=interview'}) {
   const entitlement = useEntitlement();
   const salesReady = LEGAL_READY && SOURCE_RIGHTS_CLEARED;
-  const target = entitlement.isAuthed ? '/pricing' : '/auth/signup?next=interview';
+  const target = entitlement.isAuthed ? '/pricing' : signupTo;
   const Heading = `h${headingLevel}`;
   return (
     <div className="panel" style={{padding:48, textAlign:'center'}}>
@@ -1666,10 +1667,10 @@ function LockPanel({required, what='This content', headingLevel=2}) {
   );
 }
 
-function GatedPage({required, what, children, embedded=false}) {
+function GatedPage({required, what, children, embedded=false, signupTo}) {
   const entitlement = useEntitlement();
   if (entitlement.isLoading) return <div className="container page"><h1 className="page-title">Loading your workspace</h1><p role="status">Checking your account access…</p></div>;
-  return entitlement.has(required) ? children : <div className="container page"><LockPanel required={required} what={what} headingLevel={embedded?2:1}/></div>;
+  return entitlement.has(required) ? children : <div className="container page"><LockPanel required={required} what={what} headingLevel={embedded?2:1} signupTo={signupTo}/></div>;
 }
 
 // ============== COURSE DETAIL ==============
@@ -4304,8 +4305,11 @@ function ExercisesPage({route}) {
   return <ExercisesIndex route={route}/>;
 }
 
+const EXERCISE_DESK_PRESETS = { 'equity-derivatives':'options-book', rates:'rates-swap', 'market-risk':'risk-var' };
+
 function ExercisesIndex({route}) {
   const auth = useAuth();
+  const location = useLocation();
   const owner = auth.user?.id || null;
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
@@ -4317,11 +4321,18 @@ function ExercisesIndex({route}) {
   const [libraryOffset,setLibraryOffset] = useState(0);
   const [hasMore,setHasMore] = useState(false);
   const [loadingMore,setLoadingMore] = useState(false);
-  const retryId = new URLSearchParams(window.location.search).get('retry');
   const params = new URLSearchParams(route.query);
+  const retryId = params.get('retry');
   const contextCourse = COURSES.find(course=>course.id===params.get('course'));
   const courseRequest = contextCourse ? Object.fromEntries(['topic','product','concept','difficulty','exercise_format','free_prompt','language'].map(key=>[key, (params.get(key) || '').slice(0,key==='free_prompt'?4000:300)]).filter(([,value])=>value)) : null;
-  const retryRequest = retryId ? getExerciseById(retryId, owner)?.request : courseRequest;
+  const deskPresetId = EXERCISE_DESK_PRESETS[params.get('desk')];
+  const deskPreset = GENERATOR_PRESETS.find(preset=>preset.id===deskPresetId);
+  const initialRequest = retryId ? getExerciseById(retryId, owner)?.request : courseRequest || deskPreset;
+  useEffect(()=>{
+    if (!['#exercise-generator','#exercise-library'].includes(location.hash)) return;
+    const frame = requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView());
+    return ()=>cancelAnimationFrame(frame);
+  },[location.hash, location.search]);
   useEffect(()=>{
     let active = true;
     setGenerated(loadGeneratedExercises(owner));
@@ -4364,28 +4375,31 @@ function ExercisesIndex({route}) {
     if (ownerRef.current !== owner) return;
     const next = saveGeneratedExercise(exercise, owner);
     setGenerated(next);
-    notify(exercise.metadata?.persistence === 'account' ? 'Exercise created and saved to your account library.' : 'Offline reference example opened on this device.');
+    notify(exercise.engine === 'fallback' ? 'Offline reference example opened on this device.'
+      : exercise.metadata?.persistence === 'account' ? 'Exercise created and saved to your account library.' : 'Exercise created.');
     nav(`/exercises/${exercise.id}`);
   };
-  const generator = <section id="exercise-generator" className="practice-library__generator" aria-label="Generate an exercise">
-    <ExerciseGeneratorPanel key={retryId || route.query || 'new'} initialRequest={retryRequest} onGenerated={onGenerated}/>
-  </section>;
   return (
     <div className="container page">
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><span>/ exercises</span></>}
         title="Exercises"
-        sub="Desk-first practice. Generate, solve and review exercises grounded in the local finance knowledge base."
+        sub="Start with a question you want to work through, or return to a case in your library."
         right={<>
-          <input aria-label="Search exercises" value={query} onChange={(event)=>setQuery(event.target.value)} placeholder="Search exercises…" style={{background:'#0A0C10',border:'1px solid var(--line-2)',padding:'8px 10px',borderRadius:3,color:'var(--text)',fontFamily:"'JetBrains Mono',monospace",fontSize:12,width:220}}/>
-          <a href="#exercise-generator" className="btn btn-outline btn-sm">Generate exercise</a>
+          <a href="#exercise-library" className="btn btn-outline btn-sm">Browse library</a>
           <Link to="/practice" className="btn btn-outline btn-sm">Practice Hub <Icon name="arrow-right" size={13}/></Link>
         </>}
       />
-      {contextCourse && <div className="course-language-note"><span>Practice context: {contextCourse.title} · {retryRequest?.difficulty || 'intermediate'}</span><Link to={`/courses/${contextCourse.id}`}>Back to course</Link></div>}
-      <div className={`practice-library${retryRequest ? '' : ' practice-library--browse'}`}>
-      {retryRequest && generator}
-      <section aria-label="Exercise library">
+      {contextCourse && <div className="course-language-note"><span>Practice context: {contextCourse.title} · {initialRequest?.difficulty || 'intermediate'}</span><Link to={`/courses/${contextCourse.id}`}>Back to course</Link></div>}
+      <div className="practice-library">
+      <section id="exercise-generator" className="practice-library__generator" aria-label="Generate an exercise">
+        <ExerciseGeneratorPanel key={retryId || route.query || 'new'} initialRequest={initialRequest} onGenerated={onGenerated}/>
+      </section>
+      <section id="exercise-library" aria-label="Exercise library">
+      <div className="practice-library__heading">
+        <h2>Exercise library</h2>
+        <label className="field"><span className="label">Search exercises</span><input aria-label="Search exercises" value={query} onChange={(event)=>setQuery(event.target.value)} placeholder="Try swap, Greeks or VaR"/></label>
+      </div>
       {libraryError && <ServiceUnavailable title="Your account library is temporarily unavailable. Cached cases remain accessible." onRetry={()=>setLibraryRevision(value=>value+1)}/>}
       <div className="tabs-bar practice-library__filters" role="group" aria-label="Filter exercises">
         {cats.map(c=>(
@@ -4402,7 +4416,6 @@ function ExercisesIndex({route}) {
         <div className="panel" style={{padding:28,textAlign:'center'}}><span className="mono mute">No exercise found.</span></div>
       )}
       </section>
-      {!retryRequest && generator}
       </div>
     </div>
   );
@@ -4429,10 +4442,11 @@ function ExerciseLibraryStats({exercises, generatedCount}) {
 }
 
 function ExerciseGeneratorPanel({onGenerated,initialRequest}) {
-  const [form,setForm] = useState(()=>({...GENERATOR_PRESETS[0],language:'en',number_of_questions:5,...initialRequest}));
+  const [form,setForm] = useState(()=>({topic:'',product:'',concept:'',free_prompt:'',difficulty:'intermediate',exercise_format:'mixed',language:'en',number_of_questions:5,...initialRequest}));
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState(null);
-  const [status,setStatus] = useState({checked:false, ok:false, detail:'Checking engine'});
+  const [status,setStatus] = useState({checked:false, ok:false});
+  const hasBrief = ['free_prompt','topic','product','concept'].some(key=>form[key]?.trim());
 
   useEffect(()=>{
     let alive = true;
@@ -4450,77 +4464,76 @@ function ExerciseGeneratorPanel({onGenerated,initialRequest}) {
           sources:Boolean(data.rag_available),
         });
       })
-      .catch(()=>{ if (alive) setStatus({checked:true, ok:false, detail:'Practice service unavailable. A fixed offline reference remains available.'}); })
+      .catch(()=>{ if (alive) setStatus({checked:true, ok:false, detail:'Practice service unavailable'}); })
       .finally(()=>clearTimeout(timeout));
     return ()=>{ alive = false; clearTimeout(timeout); controller.abort(); };
   },[]);
 
   const update = (key,value) => setForm((current)=>({...current, [key]: value}));
   const applyPreset = (preset) => { setForm({...preset,language:form.language || 'en',number_of_questions:form.number_of_questions || 5}); setError(null); };
-  const generate = async () => {
+  const generate = async (event) => {
+    event.preventDefault();
     setBusy(true);
     setError(null);
     try {
       const exercise = await generateAiDeskExercise(form);
       onGenerated(exercise);
-    } catch (error) {
-      setError(error);
+    } catch (cause) {
+      setError(cause);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="panel generator-panel">
-      <div className="row between generator-head">
+    <form className="exercise-composer" onSubmit={generate}>
+      <div className="exercise-composer__heading">
         <div>
-          <div className="section-eyebrow" style={{margin:0}}>// Practice Engine</div>
-          <h2 className="mono" style={{fontSize:20,fontWeight:700,margin:'8px 0 0'}}>Generate a desk case</h2>
+          <h2>Generate a <em>desk case.</em></h2>
+          <p>Describe the trade, the assumptions and what you want to solve. Your exercise can include a worked correction and references from the finance library.</p>
         </div>
-        <div className="row" style={{gap:8,flexWrap:'wrap',justifyContent:'flex-end'}}>
-          <span className={"badge "+(status.ok && status.sources?'badge-green':'badge-amber')}>
-            <span className={"dot "+(status.ok?'dot-green':'dot-red')}></span>{!status.checked ? 'CHECKING SERVICE' : status.ok ? status.sources ? 'REFERENCES AVAILABLE' : 'NO REFERENCES AVAILABLE' : 'OFFLINE REFERENCE MODE'}
+        <div className="exercise-composer__service" aria-label="Generation service">
+          <span>
+            <span className={"dot "+(status.ok && status.sources ? 'dot-green' : 'dot-red')} aria-hidden="true"></span>{!status.checked ? 'Checking service' : status.ok ? status.sources ? 'Finance library connected' : 'References unavailable' : 'Generation unavailable'}
           </span>
-          <span className="mono mute" style={{fontSize:10.5}}>{status.detail}</span>
+          {status.detail && <span>{status.detail}</span>}
         </div>
       </div>
-      <div className="generator-body">
-        <div className="col" style={{gap:12}}>
-          <div className="label">Desk presets</div>
-          <div className="row" style={{gap:8,flexWrap:'wrap'}}>
-            {GENERATOR_PRESETS.map((preset)=>(
-              <button key={preset.id} className="btn btn-ghost btn-sm" onClick={()=>applyPreset(preset)}>{preset.label}</button>
-            ))}
-          </div>
-          <div className="field">
-            <span className="mono mute" style={{fontSize:11,letterSpacing:'.08em'}}>Free prompt / constraints</span>
-            <textarea aria-label="Exercise prompt and constraints" value={form.free_prompt} onChange={(event)=>update('free_prompt', event.target.value)} rows={6} placeholder="Describe the market case, product, numbers and expected action."/>
+      <fieldset className="exercise-composer__body" disabled={busy} aria-busy={busy}>
+        <div className="exercise-composer__brief">
+          <label className="field">
+            <span className="label">Your brief</span>
+            <textarea aria-label="Exercise prompt and constraints" value={form.free_prompt} onChange={(event)=>update('free_prompt', event.target.value)} rows={6} maxLength={4000} placeholder="For example, give me a 5Y EUR swap. I want to calculate its PV and DV01, then decide how to hedge a +10 bp rate shock."/>
+          </label>
+          <div className="exercise-composer__presets" role="group" aria-label="Desk presets">
+            <span>Start from a brief</span>
+            {GENERATOR_PRESETS.map(preset=><button type="button" key={preset.id} onClick={()=>applyPreset(preset)}>{preset.label}</button>)}
           </div>
         </div>
-        <div className="generator-form">
-          <div className="field">
-            <span className="mono mute" style={{fontSize:11,letterSpacing:'.08em'}}>Topic</span>
+        <div className="exercise-composer__parameters">
+          <label className="field">
+            <span className="label">Topic</span>
             <input aria-label="Exercise topic" value={form.topic} onChange={(event)=>update('topic', event.target.value)}/>
-          </div>
-          <div className="field">
-            <span className="mono mute" style={{fontSize:11,letterSpacing:'.08em'}}>Product</span>
+          </label>
+          <label className="field">
+            <span className="label">Product</span>
             <input aria-label="Exercise product" value={form.product} onChange={(event)=>update('product', event.target.value)}/>
-          </div>
-          <div className="field">
-            <span className="mono mute" style={{fontSize:11,letterSpacing:'.08em'}}>Concept</span>
+          </label>
+          <label className="field">
+            <span className="label">Concept</span>
             <input aria-label="Exercise concept" value={form.concept} onChange={(event)=>update('concept', event.target.value)}/>
-          </div>
-          <div className="field">
-            <span className="mono mute" style={{fontSize:11,letterSpacing:'.08em'}}>Difficulty</span>
+          </label>
+          <label className="field">
+            <span className="label">Difficulty</span>
             <select aria-label="Exercise difficulty" value={form.difficulty} onChange={(event)=>update('difficulty', event.target.value)}>
               <option value="beginner">Beginner</option>
               <option value="intermediate">Intermediate</option>
               <option value="advanced">Advanced</option>
               <option value="expert">Expert</option>
             </select>
-          </div>
-          <div className="field">
-            <span className="mono mute" style={{fontSize:11,letterSpacing:'.08em'}}>Format</span>
+          </label>
+          <label className="field">
+            <span className="label">Format</span>
             <select aria-label="Exercise format" value={form.exercise_format} onChange={(event)=>update('exercise_format', event.target.value)}>
               <option value="mixed">Mixed</option>
               <option value="case_study">Case study</option>
@@ -4528,17 +4541,25 @@ function ExerciseGeneratorPanel({onGenerated,initialRequest}) {
               <option value="trading_decision">Trading decision</option>
               <option value="risk_management">Risk management</option>
             </select>
-          </div>
-          <label className="field"><span className="mono mute" style={{fontSize:11}}>Exercise language</span><select aria-label="Exercise language" value={form.language || 'en'} onChange={event=>update('language',event.target.value)}><option value="en">English</option><option value="fr">Français</option></select></label>
-          <label className="field"><span className="mono mute" style={{fontSize:11}}>Number of questions</span><input aria-label="Number of questions" type="number" min="1" max="12" value={form.number_of_questions} onChange={event=>update('number_of_questions',event.target.value)}/></label>
-          <button className="btn btn-primary" onClick={generate} disabled={busy} style={{alignSelf:'end',justifyContent:'center'}}>
-            {busy ? <><Icon name="terminal" size={13}/> Generating</> : <><Icon name="play" size={13}/> Generate exercise</>}
-          </button>
+          </label>
+          <label className="field"><span className="label">Exercise language</span><select aria-label="Exercise language" value={form.language || 'en'} onChange={event=>update('language',event.target.value)}><option value="en">English</option><option value="fr">Français</option></select></label>
+          <label className="field"><span className="label">Number of questions</span><input aria-label="Number of questions" type="number" min="1" max="12" value={form.number_of_questions} onChange={event=>update('number_of_questions',event.target.value)}/></label>
         </div>
+      </fieldset>
+      <div className="exercise-composer__actions">
+        <button type="submit" className="btn btn-primary" disabled={busy || !hasBrief}>
+          {busy ? 'Generating…' : <>Generate exercise <Icon name="arrow-right" size={15}/></>}
+        </button>
+        {busy && <p role="status">Retrieving references and preparing the exercise…</p>}
+        {!hasBrief && <p>Add a brief, a topic or a preset to get started.</p>}
       </div>
-      {busy && <p role="status" className="text-2">Retrieving references and preparing the worked solution…</p>}
-      {error && <div role="alert" className="exercise-generator-error"><p>{error.message || 'Creation failed. Your request is preserved.'}</p>{error.status===401 && <Link className="btn btn-outline" to="/auth/login">Sign in again</Link>}{error.status===403 && <Link className="btn btn-outline" to="/pricing">Review my access</Link>}<p className="text-2">Your request is preserved. Adjust the parameters or try again.</p></div>}
-    </div>
+      {error && <div role="alert" className="exercise-generator-error">
+        <p>{error.status ? error.message : 'The practice service did not return an exercise.'} Your brief is still here.</p>
+        {error.status===401 && <Link className="btn btn-outline" to="/auth/login">Sign in again</Link>}
+        {error.status===403 && <Link className="btn btn-outline" to="/pricing">Review my access</Link>}
+        {(!error.status || error.status>=500) && <><p>A fixed example uses its own market inputs.</p><button type="button" className="btn btn-outline" onClick={()=>onGenerated(openOfflineDeskReference(form,error))}>Open a fixed example</button></>}
+      </div>}
+    </form>
   );
 }
 
@@ -6147,8 +6168,12 @@ function PracticePage() {
       <PageHead
         crumb={<><Link to="/">/ home</Link><i>›</i><span>/ practice</span></>}
         title="Practice Hub"
-        sub="Start with the guided English interview path, then use the library and calculators for targeted practice."
+        sub="Work through a guided interview case or create an exercise for the concept you want to master."
       />
+      <section className="practice-create-entry" aria-labelledby="practice-create-title">
+        <div><h2 id="practice-create-title">Start with <em>your own question.</em></h2><p>Choose a topic or describe a trade. Build a worked exercise using references from the finance library.</p></div>
+        <div><Link className="btn btn-primary" to="/exercises#exercise-generator">Create a custom exercise <Icon name="arrow-right" size={15}/></Link><small>Starter plan or above</small></div>
+      </section>
       <section className="gallery-feature" aria-label="Guided practice">
         <div><span className="label">English · guided practice</span><h2>Pricing &amp; Greeks Interview Lab</h2><p>Submit a numerical answer and reasoning, review the correction and test a new concept variant.</p></div>
         <div className="row" style={{flexWrap:'wrap',gap:8}}>
@@ -6158,7 +6183,7 @@ function PracticePage() {
       </section>
       <div className="practice-destinations">
         {[
-          {t:'Exercises',d:'Source-backed worked cases with calculated solutions. These library cases use self-review.',ic:'code',to:'/exercises',n:'Practice generator'},
+          {t:'Exercise library',d:'Find worked examples and return to saved exercises. These cases use self-review.',ic:'code',to:'/exercises#exercise-library',n:'Browse cases'},
           {t:'Course review',d:'Review the questions and worked corrections in your course.',ic:'help-circle',to:'/courses',n:'inside each course'},
           {t:'Survival Mode',d:'Pressure-tested questions. Timer running.',ic:'zap',to:'/survival',n:'1 Core wave · 20 questions'},
           {t:'Practice Challenge',d:'A worked desk problem to practise on.',ic:'trophy',to:'/challenge',n:'preview'},
@@ -6748,7 +6773,7 @@ function App() {
   else if (path==='/interview' || path.startsWith('/interview/')) page = <React.Suspense fallback={<div className="container page"><p role="status">Loading Interview Lab…</p></div>}><InterviewLab route={route}/></React.Suspense>;
   else if ((path==='/tools' || path.startsWith('/tools/'))) page = <ToolsPage route={route}/>;
   else if ((path==='/lab' || path.startsWith('/lab/'))) page = <GatedPage required="student" what="Trading Lab"><TradingLabPage route={route}/></GatedPage>;
-  else if ((path==='/exercises' || path.startsWith('/exercises/'))) page = <GatedPage required="starter" what="The exercise workspace"><ExercisesPage route={route}/></GatedPage>;
+  else if ((path==='/exercises' || path.startsWith('/exercises/'))) page = <GatedPage required="starter" what="The exercise generator and library" signupTo="/auth/signup?next=checkout&plan=starter"><ExercisesPage route={route}/></GatedPage>;
   else if ((path==='/survival' || path.startsWith('/survival/'))) page = <GatedPage required="student" what="Survival Mode"><SurvivalPage route={route}/></GatedPage>;
   else if ((path==='/community' || path.startsWith('/community/'))) page = <GatedPage required="starter" what="The practitioner community"><CommunityPage route={route}/></GatedPage>;
   else if ((path==='/blog' || path.startsWith('/blog/'))) page = <BlogPage route={route}/>;

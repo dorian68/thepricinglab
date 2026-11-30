@@ -383,11 +383,6 @@
   .exercise-stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 18px}
   .exercise-stat{padding:12px 14px}
   .exercise-stat .mono{font-size:20px;font-weight:700;margin-top:4px;color:var(--text)}
-  .generator-panel{margin-bottom:22px;overflow:hidden}
-  .generator-head{padding:18px 20px;border-bottom:1px solid var(--line);align-items:flex-start}
-  .generator-body{display:grid;grid-template-columns:1fr 1.15fr;gap:18px;padding:18px 20px}
-  .generator-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
-  .generator-form .field:nth-child(3){grid-column:1 / -1}
   .exercise-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
   .exercise-readable-panel{padding:24px}
   .exercise-lead{font-size:15px;line-height:1.75;color:var(--text);max-width:78ch;margin:0}
@@ -471,9 +466,6 @@
     .derivation-steps{grid-template-columns:1fr 1fr}
     .exercise-detail-grid{grid-template-columns:1fr}
     .exercise-side-stack{position:static}
-    .generator-body{grid-template-columns:1fr}
-    .generator-form{grid-template-columns:1fr}
-    .generator-form .field:nth-child(3){grid-column:auto}
     .container.page > div[style*="grid-template-columns"],
     .container.page > section > div[style*="grid-template-columns"],
     .container.page .panel[style*="grid-template-columns"],

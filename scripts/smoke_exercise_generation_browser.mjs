@@ -30,8 +30,34 @@ async function form(prompt,product='European call option',language){
   await page.getByLabel('Exercise prompt and constraints').fill(prompt);
 }
 async function download(name,file){const promise=page.waitForEvent('download');await page.getByRole('button',{name,exact:true}).click();const d=await promise;await d.saveAs(path.join(output,file));return readFile(path.join(output,file),'utf8');}
+async function currentGeneratorInputs() {
+  const labels = ['Exercise topic', 'Exercise product', 'Exercise concept', 'Exercise difficulty', 'Exercise format',
+    'Exercise language', 'Number of questions', 'Exercise prompt and constraints'];
+  const values = await Promise.all(labels.map(label => page.getByLabel(label, { exact: true }).inputValue()));
+  return Object.fromEntries(labels.map((label, index) => [label, values[index]]));
+}
 const prompt='European call spot125 strike110 volatility30% maturity0.75 risk-free rate3% dividend yield1%';
 try {
+  const healthResponse = await page.request.get(`${base}/__dev/api/health`);
+  assert.equal(healthResponse.status(), 200);
+  const health = await healthResponse.json();
+  check('loopback backend uses lexical retrieval and template writing, with no provider key',
+    health.retrieval_mode === 'lexical' && health.llm === 'template' && health.openai_configured === false);
+
+  await page.goto(`${base}/exercises?desk=rates#exercise-generator`, { waitUntil: 'domcontentloaded' });
+  const generator = page.locator('#exercise-generator');
+  await generator.waitFor({ timeout: 60000 });
+  const ratesInputs = await currentGeneratorInputs();
+  assert.equal(ratesInputs['Exercise product'], 'EUR interest rate swap');
+  assert.match(ratesInputs['Exercise prompt and constraints'], /fixed-payer EUR swap/i);
+  assert.equal(new URL(page.url()).hash, '#exercise-generator');
+  check('direct Rates generator link seeds a swap above the library on mobile', await generator.evaluate(element => {
+    const library = document.querySelector('[aria-label="Exercise library"]');
+    const box = element.getBoundingClientRect();
+    return box.bottom > 0 && box.top < innerHeight
+      && Boolean(element.compareDocumentPosition(library) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }));
+
   await form(prompt);
   const responsePromise=page.waitForResponse(r=>r.url().endsWith('/__dev/api/agent/exercise')&&r.request().method()==='POST');
   await page.getByRole('button',{name:'Generate exercise',exact:true}).click();
@@ -40,6 +66,7 @@ try {
   await page.waitForURL(`**/exercises/${id}`);
   await page.getByText('Saved to your account library.',{exact:true}).waitFor();
   check('real default-English UI creation with account save',data.sources.length>0&&data.metadata.generation_mode==='template'&&data.metadata.language==='en'&&response.request().postDataJSON().language==='en');
+  await page.getByRole('button',{name:'Brief',exact:true}).click();
   await page.locator('.exercise-rich-markdown').waitFor();
   check('brief hides answer and internal instructions',!(await page.locator('.exercise-rich-markdown').innerText()).includes('21.9775')&&!(await page.locator('main').innerText()).includes('Mission produit'));
   await page.getByRole('button',{name:'Worked solution',exact:true}).click();
@@ -81,7 +108,7 @@ try {
   await page.locator('.exercise-rich-markdown').getByText(/21\.9775/).first().waitFor();
   check('explicit French selection preserves French answers and the same dividend calculation',frenchData.metadata.language==='fr'&&frenchResponse.request().postDataJSON().language==='fr'&&(await page.locator('.exercise-rich-markdown h3').allTextContents()).filter(text=>/^Réponse \d+/.test(text)).length===5);
   for(const status of [401,403,422]){
-    await form(prompt);
+    await form(prompt,'European call option','en');
     await page.route('**/__dev/api/agent/exercise',route=>route.fulfill({status,json:{detail:'Explicit invalid-input test.'}}));
     await page.getByRole('button',{name:'Generate exercise',exact:true}).click();
     await page.locator('.exercise-generator-error').waitFor();
@@ -89,11 +116,19 @@ try {
     await page.unroute('**/__dev/api/agent/exercise');
   }
   const swapPrompt='Payer swap EUR5Y notionnel200m fixed coupon3.20% par swap rate3.00% annuity4.55 shock10bp';
-  await form(swapPrompt,'EUR interest rate swap');
+  await form(swapPrompt,'EUR interest rate swap','en');
+  const customSwapInputs = await currentGeneratorInputs();
   await page.route('**/__dev/api/agent/exercise',route=>route.fulfill({status:503,json:{detail:'Explicit outage test.'}}));
   await page.getByRole('button',{name:'Generate exercise',exact:true}).click();
+  const fixedExample = page.getByRole('button', { name: 'Open a fixed example', exact: true });
+  await fixedExample.waitFor();
+  assert.equal(new URL(page.url()).pathname, '/exercises');
+  assert.equal(await page.locator('.exercise-offline-notice').count(), 0);
+  assert.deepEqual(await currentGeneratorInputs(), customSwapInputs);
+  check('HTTP503 keeps the full custom request and offers an explicit fixed example');
+  await fixedExample.click();
   await page.locator('.exercise-offline-notice').waitFor();
-  check('HTTP503 opens an honest fixed offline example',(await page.locator('.exercise-offline-notice').innerText()).includes('your custom parameters have not been applied'));
+  check('the requested fixed example explains that custom parameters were not applied',(await page.locator('.exercise-offline-notice').innerText()).includes('your custom parameters have not been applied'));
   await page.getByRole('button',{name:'Worked solution',exact:true}).click();
   await page.locator('.exercise-rich-markdown').getByText(/-910,000/).first().waitFor();
   const offline=JSON.parse(await download('Download JSON','offline-swap.json'));
@@ -101,7 +136,9 @@ try {
   await page.screenshot({path:path.join(output,'offline-swap-390.png')});
   await page.unroute('**/__dev/api/agent/exercise');
   await page.getByRole('link',{name:'Retry my request',exact:true}).click();
-  check('original custom request restored',await page.getByLabel('Exercise prompt and constraints').inputValue()===swapPrompt);
+  await page.getByLabel('Exercise prompt and constraints', { exact: true }).waitFor();
+  assert.deepEqual(await currentGeneratorInputs(), customSwapInputs);
+  check('all original custom inputs are restored from the fixed example');
   const recoveryPromise=page.waitForResponse(r=>r.url().endsWith('/__dev/api/agent/exercise')&&r.request().method()==='POST');
   await page.getByRole('button',{name:'Generate exercise',exact:true}).click();
   const recovery=await (await recoveryPromise).json();

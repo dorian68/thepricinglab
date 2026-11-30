@@ -176,13 +176,99 @@
 
 .practice-library {
   display: grid;
-  gap: 20px 30px;
+  gap: clamp(38px, 6vw, 82px);
   align-items: start;
 }
 
 .practice-library > * { min-width: 0; }
 .practice-library__filters { margin-top: 0; }
-.practice-library__generator { scroll-margin-top: 100px; }
+.practice-library > section { scroll-margin-top: 100px; }
+.practice-library__heading,
+.exercise-composer__heading,
+.practice-create-entry {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 22px 48px;
+}
+.practice-library__heading {
+  padding: 22px 0 18px;
+  border-top: 1px solid var(--line);
+  align-items: end;
+}
+.practice-library__heading h2 { font-size: clamp(23px, 3vw, 32px); letter-spacing: -.035em; }
+.practice-library__heading .field { width: min(100%, 270px); }
+
+.exercise-composer { padding: clamp(20px, 4vw, 46px) 0 0; border-top: 1px solid var(--line); }
+.exercise-composer__heading h2,
+.practice-create-entry h2 {
+  font-family: var(--font-sans, Inter, sans-serif);
+  font-size: clamp(30px, 5vw, 63px);
+  font-weight: 550;
+  line-height: 1.13;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+.exercise-composer__heading em,
+.practice-create-entry em { font-family: var(--font-serif, Georgia, serif); color: var(--red); font-weight: 400; }
+.exercise-composer__heading p,
+.practice-create-entry p { max-width: 54ch; margin: 12px 0 0; color: var(--text-2); line-height: 1.68; }
+.exercise-composer__service {
+  display: grid;
+  flex-shrink: 0;
+  gap: 6px;
+  font: 12px/1.55 var(--font-mono, monospace);
+  color: var(--mute);
+}
+.exercise-composer__service > :first-child { display: flex; gap: 8px; align-items: center; color: var(--text-2); }
+.exercise-composer__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(22px, 4vw, 56px);
+  min-width: 0;
+  margin: 24px 0 0;
+  padding: 0;
+  border: 0;
+}
+.exercise-composer__brief textarea {
+  min-height: 190px;
+  line-height: 1.65;
+  padding: 16px;
+  resize: vertical;
+}
+.exercise-composer__brief,
+.exercise-composer .field { min-width: 0; }
+.exercise-composer__parameters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+}
+.exercise-composer__parameters .field:nth-child(3) { grid-column: 1 / -1; }
+.exercise-composer :is(input, textarea, select) { width: 100%; min-height: 44px; }
+.exercise-composer__presets { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 8px; }
+.exercise-composer__presets > span { color: var(--mute); font-size: 12px; }
+.exercise-composer__presets button {
+  border: 0;
+  padding: 10px 1px;
+  min-height: 36px;
+  background: transparent;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.exercise-composer__presets button:hover { color: var(--text); }
+.exercise-composer__actions { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; padding-top: 20px; }
+.exercise-composer__actions .btn { min-height: 44px; }
+.exercise-composer__actions p { margin: 0; color: var(--text-2); }
+.exercise-composer .exercise-generator-error .btn { margin-top: 10px; }
+
+.practice-create-entry { align-items: center; padding: 26px 0 34px; border-top: 1px solid var(--line); }
+.practice-create-entry h2 { font-size: clamp(27px, 4vw, 46px); }
+.practice-create-entry > :last-child { flex-shrink: 0; }
+.practice-create-entry small { display: block; color: var(--mute); margin-top: 8px; }
 
 .practice-destinations { border-top: 1px solid var(--line); }
 .practice-destinations a {
@@ -216,11 +302,14 @@
 .notebook-desk__exports .label { align-self: center; }
 
 @media (min-width: 1060px) {
-  .practice-library--browse { grid-template-columns: minmax(0, 1fr) 350px; }
   .notebook-desk__library { position: sticky; top: 100px; }
 }
 
 @media (max-width: 740px) {
+  .exercise-composer__body { grid-template-columns: minmax(0, 1fr); }
+  .exercise-composer__heading,
+  .practice-create-entry { flex-direction: column; }
+  .practice-library__heading { align-items: start; flex-direction: column; }
   .gallery-tool.course-card { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 0; }
   .gallery-tool .thumb { display: none; }
   .gallery-tool .foot { justify-content: end; text-align: right; flex-wrap: wrap; }
