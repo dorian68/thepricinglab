@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, BarChart3, Check, CheckCircle2, ChevronLeft, Crosshair, Download, Layers3, Lightbulb, PanelRightOpen, RotateCcw, Target, X } from 'lucide-react';
+import { ArrowRight, BarChart3, Check, CheckCircle2, ChevronLeft, Download, Layers3, Lightbulb, PanelRightOpen, RotateCcw, Target, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getPracticeApiBase } from './practiceEngine';
 import { interviewAuthLink } from '../lib/interviewNavigation.mjs';
@@ -85,25 +85,48 @@ function DeskCatalogue({ cases, attempts, signedIn }) {
   );
 }
 
-function EditorialTicket({ task, reviewing, signedIn }) {
+const briefEmphasis = /(\bEuropean (?:call|put)(?: option)?\b|\b(?:USD|EUR|GBP|JPY|CHF)\s+\d(?:[\d.,]*\d)?\b|\b(?:one|two|three|four|five|ten)-year\b|\b\d+(?:[.,]\d+)?\s?%)/gi;
+
+function DeskBrief({ task, reviewing, signedIn }) {
   const ticket = task.ticket;
-  const customRows = task.ticket_fields?.map(({ label, value, unit }) => [label, [value ?? '', unit || ''].join(' ').trim()]);
-  const quote = value => `${format(value)} ${ticket.currency || 'USD'}`;
-  const rows = customRows?.length ? customRows : ticket ? [
-    ['Spot (S)', quote(ticket.spot)],
-    ['Strike (K)', quote(ticket.strike)],
-    ['Vol (σ)', `${format(100 * ticket.volatility)} %`],
-    ['Maturity (T)', `${format(ticket.maturityYears)} ${ticket.maturityYears === 1 ? 'year' : 'years'}`],
-    ['Rate (r)', `${format(100 * ticket.riskFreeRate)} %`],
-    ['Dividend (q)', `${format(100 * ticket.dividendYield)} %`],
-  ] : [];
+  const option = Boolean(ticket?.optionType);
+  const inputs = option ? [
+    { label: 'Spot', symbol: 'S₀', value: format(ticket.spot), unit: ticket.currency },
+    { label: 'Strike', symbol: 'K', value: format(ticket.strike), unit: ticket.currency },
+    { label: 'Annual volatility', symbol: 'σ', value: format(100 * ticket.volatility) + '%' },
+    { label: 'Maturity', symbol: 'T', value: format(ticket.maturityYears) + (ticket.maturityYears === 1 ? ' year' : ' years') },
+    { label: 'Risk-free rate', symbol: 'r', value: format(100 * ticket.riskFreeRate) + '%' },
+    { label: 'Dividend yield', symbol: 'q', value: format(100 * ticket.dividendYield) + '%' },
+  ] : task.ticket_fields || [];
+  const model = option ? 'Black–Scholes (European ' + ticket.optionType + ')'
+    : { 'rates-zero': 'Zero-coupon discounting', 'risk-var': 'Delta-normal VaR' }[task.id];
+  const [opening, ...sentences] = (task.brief || '').split(/(?<=[.!?])\s+(?=[A-Z])/);
+  const paragraphs = [opening, sentences.join(' ')].filter(Boolean);
+
   return (
-    <div id="il-ticket-content" className="il-case-ticket">
-      <section className="il-ticket-tape" aria-labelledby="il-market-ticket-title">
-        <div className="il-ticket-tape-title"><Crosshair size={23} aria-hidden="true"/><h2 id="il-market-ticket-title">Market ticket</h2></div>
-        <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      </section>
-      <div className="il-ticket-notes">
+    <section id="il-ticket-content" className="il-desk-brief" aria-labelledby="il-desk-brief-title">
+      <h2 id="il-desk-brief-title">Desk Brief</h2>
+      <div className="il-desk-brief-layout" data-has-inputs={inputs.length > 0}>
+        <section className="il-desk-brief-story" aria-labelledby="il-desk-brief-assignment">
+          <h3 id="il-desk-brief-assignment" className="il-sr-only">Your assignment</h3>
+          {paragraphs.map((paragraph, index) => (
+            <p key={index}>{paragraph.split(briefEmphasis).map((part, index) => index % 2 ? <mark key={index}>{part}</mark> : part)}</p>
+          ))}
+        </section>
+        {inputs.length > 0 && <section className="il-brief-assumptions" aria-labelledby="il-brief-assumptions-title">
+          <h3 id="il-brief-assumptions-title">Model assumptions</h3>
+          <dl className={option ? 'il-brief-equations' : 'il-brief-values'}>
+            {inputs.map(({ label, symbol, value, unit }) => (
+              <div key={label}>
+                <dt>{symbol ? <><span className="il-sr-only">{label}</span><var aria-hidden="true">{symbol}</var><span aria-hidden="true">=</span></> : label}</dt>
+                <dd>{value}{unit && <span className={symbol ? 'il-sr-only' : undefined}> {unit}</span>}</dd>
+              </div>
+            ))}
+          </dl>
+          {model && <p className="il-brief-model"><span>Model</span>{model}{option && ticket.currency && <small>{ticket.currency}</small>}</p>}
+        </section>}
+      </div>
+      <div className="il-brief-notes">
         <details>
           <summary>Conventions and model assumptions</summary>
           <ul>
@@ -119,7 +142,7 @@ function EditorialTicket({ task, reviewing, signedIn }) {
         <a className="il-case-skip" href="#il-answer">{reviewing ? 'Go to the correction' : 'Go to your answer'}</a>
         {!signedIn && <span className="il-preview-note">Free preview · sign in to save results.</span>}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -142,7 +165,6 @@ function CaseHeading({ task, cases, caseOrder }) {
         <div className="il-case-brief-copy">
           <div className="il-case-emblem">{caseOrder ? `Case ${caseNumber(caseOrder)} · ` : ''}{task.skill}{task.variant === 'transfer' && ' · Transfer'}</div>
           <h1>{caseTitle}</h1>
-          <section aria-label="Your assignment"><h2 className="il-sr-only">Your assignment</h2><p>{task.brief}</p></section>
         </div>
       </div>
     </header>
@@ -202,7 +224,7 @@ function CaseWorkArea({ task, owner, reviewing, cases, caseOrder, signedIn, chil
     <div className="il-answer-workspace" data-deliverable={task.id === 'quote-memo' ? 'memo' : 'calculation'}>
       <div className="il-case-worksheet">
         <CaseHeading task={task} cases={cases} caseOrder={caseOrder}/>
-        <EditorialTicket task={task} reviewing={reviewing} signedIn={signedIn}/>
+        <DeskBrief task={task} reviewing={reviewing} signedIn={signedIn}/>
         <section className="il-task-main" id="il-answer" aria-labelledby="il-answer-title" tabIndex={-1}>
           <div className="il-worksheet-toolbar">
             <h2 id="il-answer-title"><Layers3 size={30} aria-hidden="true"/>{reviewing ? 'Your correction' : 'Your analysis'}</h2>

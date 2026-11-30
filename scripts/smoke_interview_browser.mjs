@@ -30,6 +30,13 @@ async function prepareAnswerForm(page, id, variant = 'primary') {
   await page.locator('.il-answer-form').waitFor();
 }
 const answerForm = page => page.locator('.il-answer-form');
+const deskBrief = page => page.getByRole('region', { name: 'Desk Brief', exact: true });
+const visibleBriefInputs = brief => brief.locator('dt:visible').evaluateAll(terms => Object.fromEntries(
+  terms.map(term => [
+    (term.querySelector('.il-sr-only') || term).textContent.trim(),
+    term.parentElement.querySelector('dd').textContent.trim(),
+  ]),
+));
 const deskToolsToggle = page => page.getByRole('button', { name: 'Use the desk tools', exact: true, includeHidden: true });
 const deskToolsPanel = page => page.getByRole('dialog', { name: 'Desk tools', exact: true });
 async function expectOpenDeskTools(page) {
@@ -84,18 +91,47 @@ try {
   });
   await openCase(visitor, 'call-quote');
   check('public case asks for answers before showing a correction', await visitor.locator('.il-feedback').count() === 0 && await visitor.locator('.il-question input').count() === 2);
-  check('the assignment remains visible and the capability is available before the first answer',
-    await visitor.getByRole('heading', { name: 'Your assignment', exact: true, includeHidden: true }).count() === 1 &&
-    await visitor.getByText(/A salesperson asks for an indicative one-year/).isVisible() &&
+  const caseResponse = await visitor.request.get(`${base}/__dev/api/interview/cases/call-quote?variant=primary`);
+  assert.equal(caseResponse.status(), 200);
+  const callCase = await caseResponse.json();
+  const brief = deskBrief(visitor);
+  await brief.waitFor();
+  assert.equal(await brief.getAttribute('id'), 'il-ticket-content');
+  const assignment = brief.getByRole('region', { name: 'Your assignment', exact: true });
+  const assignmentText = (await assignment.locator('p:visible').allTextContents()).join(' ');
+  check('Desk Brief presents the original assignment and replaces the Market ticket heading',
+    await assignment.getByRole('heading', { name: 'Your assignment', exact: true, includeHidden: true }).count() === 1 &&
+    assignmentText === callCase.brief &&
+    await visitor.getByRole('heading', { name: 'Market ticket', exact: true, includeHidden: true }).count() === 0 &&
     await visitor.getByRole('heading', { name: 'What this tests', exact: true, includeHidden: true }).count() === 1);
+  const { ticket } = callCase;
+  const renderedInputs = await visibleBriefInputs(brief);
+  const canonicalInputs = {
+    Spot: `${ticket.spot} ${ticket.currency}`,
+    Strike: `${ticket.strike} ${ticket.currency}`,
+    'Annual volatility': `${100 * ticket.volatility}%`,
+    Maturity: `${ticket.maturityYears} ${ticket.maturityYears === 1 ? 'year' : 'years'}`,
+    'Risk-free rate': `${100 * ticket.riskFreeRate}%`,
+    'Dividend yield': `${100 * ticket.dividendYield}%`,
+  };
+  for (const [label, value] of Object.entries(canonicalInputs)) {
+    assert.equal(renderedInputs[label], value, label);
+  }
+  check('Desk Brief renders the canonical European call inputs before correction', ticket.optionType === 'call' &&
+    await visitor.getByRole('heading', { level: 1, name: 'Price a European call.', exact: true }).isVisible() &&
+    await brief.getByText('Black–Scholes (European call)', { exact: false }).isVisible() &&
+    await visitor.getByText(/10\.4506/).count() === 0);
+  const conventions = brief.getByText('Conventions and model assumptions', { exact: true });
+  await conventions.click();
+  for (const assumption of callCase.assumptions) await brief.getByText(assumption, { exact: true }).waitFor();
+  await conventions.click();
+  check('Desk Brief retains the case model conventions in its disclosure');
   await expectClosedDeskTools(visitor);
   const initialAnalysisTop = await answerTop(visitor);
   check('the mobile analysis form is present before the tools are opened');
-  const mobileTicket = visitor.locator('#il-ticket-content');
-  await mobileTicket.waitFor();
-  const [mobileTicketBounds, mobileAnswerBounds] = await Promise.all([mobileTicket.boundingBox(), answerForm(visitor).boundingBox()]);
-  check('the market ticket remains visible above the mobile analysis with tools closed',
-    mobileTicketBounds && mobileAnswerBounds && mobileTicketBounds.y + mobileTicketBounds.height <= mobileAnswerBounds.y + 1);
+  const [mobileBriefBounds, mobileAnswerBounds] = await Promise.all([brief.boundingBox(), answerForm(visitor).boundingBox()]);
+  check('Desk Brief remains visible above the mobile analysis with tools closed',
+    mobileBriefBounds && mobileAnswerBounds && mobileBriefBounds.y + mobileBriefBounds.height <= mobileAnswerBounds.y + 1);
   const panel = await openDeskTools(visitor);
   const tools = panel.getByRole('region', {name:'Working tools', exact:true});
   await tools.waitFor();
@@ -191,7 +227,13 @@ try {
   check('saving a draft preserves the number and formatted reasoning after reloading without sending an answer',
     await draftValue.inputValue() === '10.45' && await draftReasoning.inputValue() === formattedDraft && previewSubmissions === 0);
   await fill(visitor, [10.4506, .636831]);
+  const previewCheck = visitor.waitForResponse(response => response.url().endsWith('/interview/preview/check') && response.request().method() === 'POST');
   await visitor.getByRole('button', { name: 'Submit & check my answer' }).click();
+  const previewResponse = await previewCheck;
+  assert.equal(previewResponse.status(), 200);
+  const previewAttempt = (await previewResponse.json()).attempt;
+  const canonicalPremium = previewAttempt.feedback.checks.find(item => item.id === 'price');
+  assert.ok(canonicalPremium?.passed && Math.abs(canonicalPremium.expected - 10.450583572185565) < 1e-5);
   await visitor.locator('[data-interview-feedback]').waitFor();
   check('anonymous calculation checks the actual submitted numbers', (await visitor.locator('.il-feedback').innerText()).includes('Your numerical answer checks out.'));
   check('anonymous result is explicitly unsaved', (await visitor.locator('.il-feedback').innerText()).includes('not saved to an account'));
@@ -229,14 +271,14 @@ try {
   const desktopPanel = await expectOpenDeskTools(desktop);
   const desktopTools = desktopPanel.getByRole('region', { name: 'Working tools', exact: true });
   await desktopTools.waitFor();
-  check('the default desktop dock does not import the case ticket or claim a computed premium',
+  check('the default desktop dock starts with independent assumptions and an empty premium',
     await desktopTools.getByLabel('Working tools Spot', { exact: true }).inputValue() === '' &&
     await desktopTools.getByLabel('Live option premium', { exact: true }).getAttribute('data-model-value') === '');
-  const [analysisBounds, toolBounds, ticketBounds] = await Promise.all([answerForm(desktop).boundingBox(), desktopPanel.boundingBox(), desktop.locator('#il-ticket-content').boundingBox()]);
-  check('1440px opens the dock on the right by default while the ticket and analysis remain visible',
+  const [analysisBounds, toolBounds, briefBounds] = await Promise.all([answerForm(desktop).boundingBox(), desktopPanel.boundingBox(), deskBrief(desktop).boundingBox()]);
+  check('1440px opens the dock on the right by default while Desk Brief and the analysis remain visible',
     analysisBounds && toolBounds && analysisBounds.x + analysisBounds.width <= toolBounds.x + 1 &&
     Math.max(analysisBounds.y, toolBounds.y, 0) < Math.min(analysisBounds.y + analysisBounds.height, toolBounds.y + toolBounds.height, 1000) &&
-    ticketBounds && ticketBounds.y + ticketBounds.height <= analysisBounds.y + 1 &&
+    briefBounds && briefBounds.y + briefBounds.height <= analysisBounds.y + 1 &&
     await desktopPanel.evaluate(dialog => !dialog.matches(':modal')) &&
     await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await desktop.screenshot({ path: path.join(output, 'workbench-1440.png') });
@@ -322,12 +364,19 @@ try {
   for (const width of [1440, 390, 320]) {
     await fresh.setViewportSize({ width, height: width < 500 ? 844 : 1000 });
     for (const id of caseIds) {
-      await openCase(fresh, id, width === 390 ? 'transfer' : 'primary');
+      const variant = width === 390 ? 'transfer' : 'primary';
+      await openCase(fresh, id, variant);
       if (width === 1440) await expectOpenDeskTools(fresh);
       else await expectClosedDeskTools(fresh);
-      await fresh.locator('#il-ticket-content').waitFor();
+      await deskBrief(fresh).waitFor();
       assert.ok(await fresh.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${id} overflow ${width}`);
-      assert.equal(await fresh.locator('.il-question input').count(), (await localApi(fresh, `/interview/cases/${id}?variant=${width === 390 ? 'transfer' : 'primary'}`)).data.questions.length);
+      const { data: task } = await localApi(fresh, `/interview/cases/${id}?variant=${variant}`);
+      assert.equal(await fresh.locator('.il-question input').count(), task.questions.length);
+      if (task.ticket_fields?.length) {
+        assert.deepEqual(await visibleBriefInputs(deskBrief(fresh)), Object.fromEntries(
+          task.ticket_fields.map(({ label, value, unit }) => [label, [value, unit].filter(Boolean).join(' ')]),
+        ));
+      }
     }
     await fresh.screenshot({ path: path.join(output, `risk-case-${width}.png`), fullPage: true });
     check(`all eight cases render and remain operable without overflow at ${width}px`);
