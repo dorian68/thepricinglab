@@ -258,9 +258,12 @@ function CaseWorkArea({ task, owner, reviewing, cases, caseOrder, signedIn, chil
           event.currentTarget.close();
         }}>
         <header className="il-desk-panel-header">
-          <div>
-            <h2 id="il-desk-panel-title"><BarChart3 size={24} aria-hidden="true"/> Desk tools</h2>
-            <p>Independent instruments for pricing and risk.</p>
+          <div className="il-desk-panel-heading">
+            <BarChart3 className="il-desk-panel-icon" size={20} aria-hidden="true"/>
+            <div>
+              <h2 id="il-desk-panel-title">Desk tools</h2>
+              <p>Independent tools to explore price and risk.</p>
+            </div>
           </div>
           <button type="button" className="il-tools-close" aria-label="Close tools" onClick={() => dialogRef.current.close()}>
             <X size={21} aria-hidden="true"/>

@@ -218,8 +218,8 @@ function SensitivityFigure({ plot, model, id, illustrative = false, compact = fa
   const min = Math.min(...values), max = Math.max(...values);
   const margin = Math.max((max - min) * .1, Math.max(Math.abs(min), Math.abs(max)) * .02, 1e-10);
   const yMin = min >= 0 ? Math.max(0, min - margin) : min - margin, yMax = max + margin;
-  const left = compact ? 42 : 64, right = width - 14, top = 20, bottom = compact ? 134 : illustrative ? 164 : 198;
-  const height = bottom + (compact ? 31 : 55);
+  const left = compact ? 42 : 64, right = width - 14, top = compact ? 16 : 20, bottom = compact ? 112 : illustrative ? 164 : 198;
+  const height = bottom + (compact ? 26 : 55);
   const tick = value => value !== 0 && (Math.abs(value) >= 1e5 || Math.abs(value) < .001) ? value.toExponential(1) : new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(value);
   const mapX = x => left + (x - xMin) / (xMax - xMin) * (right - left);
   const mapY = y => bottom - (y - yMin) / (yMax - yMin) * (bottom - top);
@@ -260,7 +260,7 @@ function SensitivityFigure({ plot, model, id, illustrative = false, compact = fa
         <path d={line + 'L' + right + ',' + bottom + 'L' + left + ',' + bottom + 'Z'} fill={'url(#' + id + '-wash)'} className="idt-plot-wash"/>
         <path d={line} className="idt-plot-line"/>
         {!illustrative && pointVisible && <g><line className="idt-cursor-line" x1={mapX(point.x)} x2={mapX(point.x)} y1={top} y2={bottom}/>{compact && <line className="idt-cursor-line" x1={left} x2={mapX(point.x)} y1={mapY(point.y)} y2={mapY(point.y)}/>}<circle className="idt-current-halo" cx={mapX(point.x)} cy={mapY(point.y)} r="10"/><circle className="idt-current-point" cx={mapX(point.x)} cy={mapY(point.y)} r="4"/></g>}
-        {[xMin, (xMin + xMax) / 2, xMax].map((x, index) => <text key={index} x={mapX(x)} y={bottom + 24} textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'}>{tick(x)}</text>)}
+        {[xMin, (xMin + xMax) / 2, xMax].map((x, index) => <text key={index} x={mapX(x)} y={bottom + (compact ? 20 : 24)} textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'}>{tick(x)}</text>)}
         {compact ? <><text x={left - 10} y={top - 8} textAnchor="end">{model.desk === 'equity-derivatives' ? model.inputs.optionType === 'put' ? 'P' : 'C' : model.desk === 'rates' ? 'PV' : 'VaR'}</text><text x={right + 5} y={bottom + 9} textAnchor="end">{model.desk === 'equity-derivatives' ? 'S' : model.desk === 'rates' ? 'y' : 'ρ'}</text></> : <text x={(left + right) / 2} y={height - 6} textAnchor="middle">{axisLabel} ({axisUnit})</text>}
       </svg>
     </div>
@@ -320,7 +320,7 @@ export default function InterviewDeskTools({ storageKey, desk = 'equity-derivati
   const [record, setRecord] = useState(() => ({ scope, draft: restoreDraft(key, currentDesk) }));
   const [calculatorResult, setCalculatorResult] = useState(null);
   const [calculatorError, setCalculatorError] = useState('');
-  const [modelCheck, setModelCheck] = useState('');
+  const [modelCheck, setModelCheck] = useState(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const id = useId();
   const tabRefs = useRef([]);
@@ -355,7 +355,7 @@ export default function InterviewDeskTools({ storageKey, desk = 'equity-derivati
   const primary = currentDesk === 'rates' && draft.rates.mode === 'yield' ? { label: 'Annual effective yield', value: model?.yieldRate * 100, unit: '% · annual compounding', accessible: 'Live annual effective yield' } : currentDesk === 'rates' ? { label: 'Present value', value: model?.presentValue, unit: model?.currency || 'quote currency', accessible: 'Live present value' } : currentDesk === 'market-risk' ? { label: 'Value at Risk', value: model?.valueAtRisk, unit: model?.currency || 'quote currency', accessible: 'Live Value at Risk' } : { label: 'Option premium', value: model?.price, unit: (model?.currency || 'quote currency') + ' per option unit', accessible: 'Live option premium' };
   useEffect(() => {
     if (record.scope === scope) return;
-    setRecord({ scope, draft: restoreDraft(key, currentDesk) }); setCalculatorResult(null); setCalculatorError(''); setModelCheck('');
+    setRecord({ scope, draft: restoreDraft(key, currentDesk) }); setCalculatorResult(null); setCalculatorError(''); setModelCheck(null);
   }, [scope, record.scope, key, currentDesk]);
   useEffect(() => {
     if (!key || record.scope !== scope) return;
@@ -363,7 +363,7 @@ export default function InterviewDeskTools({ storageKey, desk = 'equity-derivati
     catch { setSaveFailed(true); }
   }, [key, scope, currentDesk, record]);
   const update = (group, name, value) => {
-    setModelCheck('');
+    setModelCheck(null);
     setRecord(previous => { const data = previous.scope === scope ? previous.draft : blankDraft(currentDesk); return { scope, draft: { ...data, origin: group === 'sensitivity' || group === 'calculator' ? data.origin : 'manual', [group]: { ...data[group], [name]: value } } }; });
     if (group === 'calculator') { setCalculatorResult(null); setCalculatorError(''); }
   };
@@ -380,12 +380,12 @@ export default function InterviewDeskTools({ storageKey, desk = 'equity-derivati
   const loadExample = () => {
     const empty = blankDraft(currentDesk);
     const data = { ...draft, tab: 'bench', origin: 'example', sensitivity: empty.sensitivity, [section]: { ...empty[section], ...EXAMPLES[currentDesk] } };
-    setRecord({ scope, draft: data }); setModelCheck('');
+    setRecord({ scope, draft: data }); setModelCheck(null);
   };
   const clearModel = () => {
     const empty = blankDraft(currentDesk);
     setRecord(previous => ({ scope, draft: { ...previous.draft, origin: 'manual', [section]: empty[section], sensitivity: empty.sensitivity } }));
-    setModelCheck('');
+    setModelCheck(null);
   };
   const clearCalculator = () => {
     setRecord(previous => ({ scope, draft: { ...previous.draft, calculator: blankDraft(currentDesk).calculator, tab: 'calculator' } }));
@@ -406,15 +406,15 @@ export default function InterviewDeskTools({ storageKey, desk = 'equity-derivati
       if (currentDesk === 'equity-derivatives') calculateDeskOption(draft.option);
       else if (currentDesk === 'rates') calculateDeskRates(draft.rates);
       else calculateDeskRisk(draft.risk);
-      setModelCheck('Calculated from your manual inputs.');
-    } catch (error) { setModelCheck(error.message); }
+      setModelCheck({ confirmation: 'Calculated from your manual inputs.' });
+    } catch (error) { setModelCheck({ error: error.message }); }
   };
   const second = currentDesk === 'equity-derivatives' ? { label: 'Delta', symbol: 'Δ', value: model?.greeks.delta, unit: 'option ' + (model?.currency || 'currency') + ' / spot ' + (model?.currency || 'currency'), accessible: 'Live delta' } : currentDesk === 'rates' ? draft.rates.mode === 'yield' ? { label: 'Present value', symbol: 'PV', value: model?.presentValue, unit: model?.currency || 'currency', accessible: 'Live present value' } : { label: 'Yield', symbol: 'y', value: model?.yieldRate * 100, unit: '% · annual effective', accessible: 'Live annual effective yield' } : { label: 'P&L standard deviation', symbol: 'σ', value: model?.standardDeviation, unit: model?.currency || 'currency', accessible: 'Live P&L standard deviation' };
   const primarySymbol = currentDesk === 'equity-derivatives' ? draft.option.optionType === 'put' ? 'P' : draft.option.optionType === 'call' ? 'C' : 'V' : currentDesk === 'rates' ? draft.rates.mode === 'yield' ? 'y' : 'PV' : 'VaR';
   const renderParameters = () => <>
     {currentDesk === 'equity-derivatives' ? <>
       <div className="idt-option-type idt-field-grid">
-        <ChoiceField label="European option" visualLabel="Option" value={draft.option.optionType} onChange={value => update('option', 'optionType', value)}><option value="">Choose</option><option value="call">Call</option><option value="put">Put</option></ChoiceField>
+        <ChoiceField label="European option" visualLabel="Type" value={draft.option.optionType} onChange={value => update('option', 'optionType', value)}><option value="">Choose</option><option value="call">Call</option><option value="put">Put</option></ChoiceField>
         <CurrencyField compact value={draft.option.currency} onChange={value => update('option', 'currency', value)}/>
       </div>
       <div className="idt-option-values idt-field-grid">
@@ -452,10 +452,11 @@ export default function InterviewDeskTools({ storageKey, desk = 'equity-derivati
     <div className="idt-tabpanel" role="tabpanel" id={id + '-panel'} aria-labelledby={id + '-tab-' + (activeTab === 'calculator' ? 'bench' : activeTab)} tabIndex={0} hidden={activeTab === 'calculator'}>
       {(activeTab === 'bench' || detailView) && <>
         <form className="idt-model-card" onSubmit={checkModel}>
-          <div className="idt-model-card-heading"><h3>{modelName === 'Risk' ? 'Risk aggregation' : modelName}</h3><span>Independent sandbox · manual inputs <span aria-hidden="true">ⓘ</span></span></div>
+          <div className="idt-model-card-heading"><h3>{modelName === 'Risk' ? 'Risk aggregation' : modelName}</h3><span className="idt-model-independence" title="Independent sandbox · manual inputs"><span className="idt-sr-only">Independent sandbox · manual inputs</span><span aria-hidden="true">ⓘ</span></span></div>
           {renderParameters()}
           <div className="idt-model-actions"><button type="submit" className="idt-calculate"><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M2 1.5 10 7l-8 5.5Z"/></svg>Calculate</button><button type="button" className="idt-reset" onClick={clearModel}>Reset inputs</button><button type="button" className="idt-example" aria-label="Load an illustrative example" onClick={loadExample}>Example</button></div>
-          {(modelState.error || modelCheck) && <p className="idt-model-message" role={modelState.error ? 'alert' : 'status'}>{modelState.error || modelCheck}</p>}
+          {(modelState.error || modelCheck?.error) && <p className="idt-model-message" role="alert">{modelState.error || modelCheck.error}</p>}
+          <p className="idt-sr-only" role="status">{modelCheck?.confirmation}</p>
           <div className="idt-model-result" data-live-model={model ? 'ready' : 'incomplete'}>
             <div className="idt-result-heading"><h4>Result</h4><span>{model ? primary.unit : 'Enter values or load an example'}</span></div>
             <div className="idt-result-pair"><div><span className="idt-result-symbol" aria-hidden="true">{primarySymbol} =</span><output className="idt-main-value" aria-label={primary.accessible} aria-live="polite" aria-atomic="true" data-model-value={model ? primary.value : ''}>{model ? mainFmt(primary.value) : '—'}</output></div><div><span className="idt-result-symbol" aria-hidden="true">{second.symbol} =</span><output className="idt-secondary-value" aria-label={second.accessible} aria-live="polite" data-delta-value={currentDesk === 'equity-derivatives' && model ? second.value : undefined} data-secondary-value={model ? second.value : ''}>{model ? mainFmt(second.value) : '—'}</output>{currentDesk === 'rates' && draft.rates.mode === 'pv' && model && <span className="idt-result-percent">%</span>}</div></div>
@@ -468,12 +469,16 @@ export default function InterviewDeskTools({ storageKey, desk = 'equity-derivati
         {plotState.value ? <SensitivityFigure compact={!detailView} evidence={detailView} plot={plotState.value} model={model} id={id + '-figure'}/> : !modelState.error && !plotState.error ? <SensitivityFigure compact={!detailView} evidence={false} illustrative plot={illustration.plot} model={illustration.model} id={id + '-illustration'}/> : <p className="idt-error" role="alert">{plotState.error || modelState.error}</p>}
         {detailView && model && <div className="idt-range-settings"><span>Displayed range</span><label>Start<input aria-label="Working tools Range start" type="number" step="any" value={draft.sensitivity.lower} placeholder={fmt(plotState.range[0])} onChange={event => update('sensitivity', 'lower', event.target.value)}/></label><label>End<input aria-label="Working tools Range end" type="number" step="any" value={draft.sensitivity.upper} placeholder={fmt(plotState.range[1])} onChange={event => update('sensitivity', 'upper', event.target.value)}/></label><button type="button" className="idt-text-button" onClick={() => setRecord(previous => ({ scope, draft: { ...previous.draft, sensitivity: { ...previous.draft.sensitivity, lower: '', upper: '' } } }))}>Centre range</button></div>}
 
-        <p className="idt-storage-note">{saveFailed ? 'Draft inputs could not be saved in this browser.' : 'Independent inputs. No answer autofill.'}{currentDesk === 'equity-derivatives' ? ' European · ACT/365F · continuous rates/yield.' : currentDesk === 'rates' ? ' Annual effective yield.' : ' Common horizon; no time scaling.'}</p>
+        <p className="idt-storage-note">{saveFailed ? 'Draft inputs could not be saved in this browser.' : 'Independent inputs'}{currentDesk === 'equity-derivatives' ? ' · European · ACT/365F · continuous r / q.' : currentDesk === 'rates' ? ' · Annual effective yield.' : ' · Common horizon; no time scaling.'}<span className="idt-sr-only"> No answer autofill.</span></p>
       </>}
 
       {activeTab === 'formulas' && <div className="idt-formulas">{FORMULAS[currentDesk].map(([title, expression, note]) => <section key={title}><h3>{title}</h3><pre>{expression}</pre><p>{note}</p></section>)}</div>}
     </div>
     <section ref={calculatorRegion} id={id + '-calculator'} role="region" aria-label="Calculator" hidden={activeTab !== 'calculator'}>{activeTab === 'calculator' && <div className="idt-calculator-card"><button type="button" className="idt-back-tools" onClick={() => { selectTab('bench'); requestAnimationFrame(() => tabRefs.current[0]?.focus({ preventScroll: true })); }}>← Back to pricing tools</button><h3>Calculator</h3><p className="idt-note">Arithmetic, powers, roots, ln / exp and normal N / φ.</p><form onSubmit={event => { event.preventDefault(); try { setCalculatorResult({ scope, value: evaluateDeskCalculation(draft.calculator) }); setCalculatorError(''); } catch (error) { setCalculatorResult(null); setCalculatorError(error.message); } }}><div className="idt-field-grid">{field('calculator', 'a', 'a')}<ChoiceField label="Operation" value={draft.calculator.operation} onChange={value => update('calculator', 'operation', value)}>{Object.entries(OPERATIONS).map(([value, operation]) => <option key={value} value={value}>{operation.label}</option>)}</ChoiceField>{!OPERATIONS[draft.calculator.operation]?.unary && field('calculator', 'b', 'b')}</div><button type="submit" className="idt-calculate">Calculate</button><button type="button" className="idt-reset" onClick={clearCalculator}>Reset inputs</button>{calculatorResult?.scope === scope && <div className="idt-calculator-result"><span>{calculatorResult.value.expression}</span><output aria-label="Calculator result" aria-live="polite">{fmt(calculatorResult.value.value)}</output></div>}{calculatorError && <p className="idt-error" role="alert">{calculatorError}</p>}</form></div>}</section>
-    <div className="idt-desk-footer"><span className="idt-desk-footer-name"><span className="idt-desk-footer-mark" aria-hidden="true">{icon('calculator')}</span>Desk tools</span><button type="button" className="idt-open-calculator" aria-label="Open calculator" aria-controls={id + '-calculator'} aria-expanded={activeTab === 'calculator'} onClick={openCalculator}>Calculator <span aria-hidden="true">↗</span></button></div>
+    <button type="button" className="idt-desk-footer idt-open-calculator" aria-label="Open calculator" aria-controls={id + '-calculator'} aria-expanded={activeTab === 'calculator'} onClick={openCalculator}>
+      <span className="idt-desk-footer-mark" aria-hidden="true">{icon('calculator')}</span>
+      <span className="idt-desk-footer-name">Calculator<span>Arithmetic, powers & probabilities</span></span>
+      <span className="idt-desk-footer-arrow" aria-hidden="true">↗</span>
+    </button>
   </section>;
 }
