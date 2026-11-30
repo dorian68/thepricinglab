@@ -29,6 +29,30 @@ async function prepareAnswerForm(page, id, variant = 'primary') {
   if (await page.locator('.il-feedback').count()) await page.locator('.il-retry').click();
   await page.locator('.il-answer-form').waitFor();
 }
+const answerForm = page => page.locator('.il-answer-form');
+const deskToolsToggle = page => page.getByRole('button', { name: 'Use the desk tools', exact: true, includeHidden: true });
+const deskToolsPanel = page => page.getByRole('dialog', { name: 'Desk tools', exact: true });
+async function openDeskTools(page) {
+  const toggle = deskToolsToggle(page);
+  await toggle.click();
+  const panel = deskToolsPanel(page);
+  await panel.waitFor();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  return panel;
+}
+async function expectClosedDeskTools(page, restoreFocus = false) {
+  await deskToolsPanel(page).waitFor({ state: 'hidden' });
+  const toggle = deskToolsToggle(page);
+  await toggle.and(page.locator('[aria-expanded="false"]')).waitFor();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.getByRole('region', { name: 'Working tools', exact: true }).count(), 0);
+  await answerForm(page).waitFor();
+  if (restoreFocus) await toggle.and(page.locator(':focus')).waitFor();
+}
+const answerTop = page => answerForm(page).evaluate(async element => {
+  await document.fonts.ready;
+  return element.getBoundingClientRect().top + window.scrollY;
+});
 async function fill(page, values) {
   const inputs = page.locator('.il-question input');
   assert.equal(await inputs.count(), values.length);
@@ -49,15 +73,25 @@ try {
   check('the assignment and capability are visible before the first answer',
     await visitor.getByRole('heading', {name:'Your assignment', exact:true}).isVisible() &&
     await visitor.getByRole('heading', {name:'What this tests', exact:true}).isVisible());
-  const tools = visitor.getByRole('region', {name:'Working tools', exact:true});
+  await expectClosedDeskTools(visitor);
+  const initialAnalysisTop = await answerTop(visitor);
+  check('the mobile analysis form is present before the tools are opened');
+  const ticketToggle = visitor.getByRole('button', { name: 'Market ticket & hints', exact: true });
+  assert.equal(await ticketToggle.getAttribute('aria-expanded'), 'false');
+  await ticketToggle.click();
+  await visitor.getByRole('region', { name: 'Market ticket', exact: true }).waitFor();
+  await ticketToggle.click();
+  await expectClosedDeskTools(visitor);
+  check('the mobile market ticket opens independently and returns to the same analysis', Math.abs(await answerTop(visitor) - initialAnalysisTop) <= 2);
+  const panel = await openDeskTools(visitor);
+  const tools = panel.getByRole('region', {name:'Working tools', exact:true});
   await tools.waitFor();
   const modelTab = tools.getByRole('tab', {name:'Model & sensitivity', exact:true});
-  check('mobile case opens a live workbench with independent empty inputs', await modelTab.getAttribute('aria-selected') === 'true' &&
+  check('the optional workbench opens with independent empty inputs', await modelTab.getAttribute('aria-selected') === 'true' &&
     await tools.getByLabel('Working tools Spot', {exact:true}).inputValue() === '' &&
     await tools.evaluate(region => !region.closest('details')) &&
     await tools.locator('[data-illustrative="true"] svg').isVisible() &&
     await tools.getByLabel('Live option premium', {exact:true}).getAttribute('data-model-value') === '');
-  await visitor.getByRole('link', {name:'Use the desk tools', exact:true}).click();
   const premium = tools.getByLabel('Live option premium', {exact:true});
   await tools.getByRole('button', {name:'Load an illustrative example', exact:true}).click();
   const beforeSpotChange = Number(await premium.getAttribute('data-model-value'));
@@ -71,7 +105,7 @@ try {
     Number(await premium.getAttribute('data-model-value')) > beforeSpotChange &&
     await tools.getByText('Inspecting curve', {exact:true}).isVisible() &&
     await tools.getByRole('region', {name:'Sensitivity data'}).getByRole('row').count() === 42);
-  await visitor.screenshot({ path: path.join(output, 'workbench-390.png'), fullPage: true });
+  await visitor.screenshot({ path: path.join(output, 'workbench-390.png') });
   await tools.getByRole('tab', {name:'Calculator', exact:true}).click();
   const operandA = tools.getByLabel('Working tools a', {exact:true});
   const operandB = tools.getByLabel('Working tools b', {exact:true});
@@ -85,8 +119,27 @@ try {
     await tools.getByLabel('Calculator result', {exact:true}).textContent() === '5.75' &&
     (await visitor.locator('.il-question input').evaluateAll(inputs => inputs.every(input => input.value === ''))) &&
     await visitor.locator('.il-feedback').count() === 0);
-  await visitor.getByRole('link', {name:'Back to your analysis', exact:true}).click();
+  await operandB.focus();
+  await visitor.keyboard.press('Escape');
+  await expectClosedDeskTools(visitor, true);
+  check('Escape closes mobile tools and restores focus without moving the analysis', Math.abs(await answerTop(visitor) - initialAnalysisTop) <= 2);
   check('submission requires a numerical attempt and reasoning', await visitor.getByRole('button', { name: 'Submit & check my answer' }).isDisabled());
+  const draftValue = visitor.locator('.il-question input').first();
+  const draftReasoning = visitor.getByLabel('Your reasoning', { exact: true });
+  const draftText = 'The units and the signed exposure guide the interpretation of this price.';
+  await draftValue.fill('10.45');
+  await draftReasoning.fill(draftText);
+  await openDeskTools(visitor);
+  assert.equal(await tools.getByRole('tab', { name: 'Calculator', exact: true }).getAttribute('aria-selected'), 'true');
+  assert.equal(await operandA.inputValue(), '2.5');
+  assert.equal(await operandB.inputValue(), '3.25');
+  await modelTab.click();
+  assert.equal(await tools.getByLabel('Working tools Spot', { exact: true }).inputValue(), '112');
+  await panel.getByRole('button', { name: 'Close tools', exact: true }).click();
+  await expectClosedDeskTools(visitor, true);
+  check('reopening preserves workbench tab, hypotheses, and analysis draft',
+    await draftValue.inputValue() === '10.45' && await draftReasoning.inputValue() === draftText &&
+    Math.abs(await answerTop(visitor) - initialAnalysisTop) <= 2 && await visitor.locator('.il-feedback').count() === 0);
   await fill(visitor, [10.4506, .636831]);
   await visitor.getByRole('button', { name: 'Submit & check my answer' }).click();
   await visitor.locator('[data-interview-feedback]').waitFor();
@@ -105,6 +158,34 @@ try {
   await visitor.getByRole('button', { name: 'Retry practice', exact: true }).click();
   await visitor.locator('.il-answer-form').waitFor();
   check('temporary task failure recovers through the visible retry action');
+
+  const { page: narrow } = await context('visitor', 320);
+  await openCase(narrow, 'call-quote');
+  await expectClosedDeskTools(narrow);
+  const narrowAnswerTop = await answerTop(narrow);
+  const narrowPanel = await openDeskTools(narrow);
+  await narrowPanel.getByRole('region', { name: 'Working tools', exact: true }).waitFor();
+  const narrowBounds = await narrowPanel.boundingBox();
+  assert.ok(narrowBounds && narrowBounds.x >= -1 && narrowBounds.x + narrowBounds.width <= 321);
+  assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await narrow.screenshot({ path: path.join(output, 'workbench-320.png') });
+  await narrowPanel.getByRole('button', { name: 'Close tools', exact: true }).click();
+  await expectClosedDeskTools(narrow, true);
+  check('320px keeps tools inside the viewport and the analysis in place', Math.abs(await answerTop(narrow) - narrowAnswerTop) <= 2);
+
+  const { page: desktop } = await context('visitor', 1440);
+  await openCase(desktop, 'call-quote');
+  await expectClosedDeskTools(desktop);
+  const desktopPanel = await openDeskTools(desktop);
+  await desktopPanel.getByRole('region', { name: 'Working tools', exact: true }).waitFor();
+  const [analysisBounds, toolBounds] = await Promise.all([answerForm(desktop).boundingBox(), desktopPanel.boundingBox()]);
+  check('1440px shows the analysis and workspace side by side with tools on the right',
+    analysisBounds && toolBounds && analysisBounds.x + analysisBounds.width <= toolBounds.x + 1 &&
+    Math.max(analysisBounds.y, toolBounds.y, 0) < Math.min(analysisBounds.y + analysisBounds.height, toolBounds.y + toolBounds.height, 1000) &&
+    await desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await desktop.screenshot({ path: path.join(output, 'workbench-1440.png') });
+  await desktop.keyboard.press('Escape');
+  await expectClosedDeskTools(desktop, true);
 
   const { page } = await context('learner');
   await page.goto(`${base}/interview`);
@@ -185,6 +266,7 @@ try {
     await fresh.setViewportSize({ width, height: width < 500 ? 844 : 1000 });
     for (const id of caseIds) {
       await openCase(fresh, id, width === 390 ? 'transfer' : 'primary');
+      await expectClosedDeskTools(fresh);
       assert.ok(await fresh.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${id} overflow ${width}`);
       assert.equal(await fresh.locator('.il-question input').count(), (await localApi(fresh, `/interview/cases/${id}?variant=${width === 390 ? 'transfer' : 'primary'}`)).data.questions.length);
     }

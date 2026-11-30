@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, Check, CheckCircle2, ChevronLeft, Download, Lightbulb, RotateCcw, Target } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, ChevronDown, ChevronLeft, Download, Lightbulb, PanelRightOpen, RotateCcw, Target, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getPracticeApiBase } from './practiceEngine';
 import { interviewAuthLink } from '../lib/interviewNavigation.mjs';
@@ -107,19 +107,6 @@ function EditorialTicket({ task }) {
   </section>;
 }
 
-function DeskWorkstation({ task, owner }) {
-  const storageKey = `tpl.interview.tools.v1:${owner}:${task.id}:${task.variant}`;
-  const toolDesk = task.ticket?.optionType ? 'equity-derivatives' : deskOf(task);
-  return (
-    <div className="il-desk-workstation" id="il-desk-tools" tabIndex={-1}>
-      <React.Suspense fallback={<p role="status">Loading desk tools…</p>}>
-        <InterviewDeskTools storageKey={storageKey} desk={toolDesk}/>
-      </React.Suspense>
-      <a className="il-desk-return" href="#il-answer">Back to your analysis <ArrowRight size={14} aria-hidden="true"/></a>
-    </div>
-  );
-}
-
 function DeskResources({ task }) {
   return (
     <div className="il-desk-resources">
@@ -128,6 +115,99 @@ function DeskResources({ task }) {
         <ol>{(task.hints || []).map(line => <li key={line}>{line}</li>)}</ol>
       </details>
       {task.tool_url && <Link className="il-tool-link" to={task.tool_url}>Open the pricing tool <ArrowRight size={15} aria-hidden="true"/></Link>}
+    </div>
+  );
+}
+
+const dockedToolsQuery = '(min-width: 1180px)';
+
+function showDeskTools(dialog, docked) {
+  if (docked) dialog.show();
+  else dialog.showModal();
+}
+
+function CaseWorkArea({ task, owner, reviewing, children }) {
+  const { hash } = useLocation();
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [toolsState, setToolsState] = useState('unopened');
+  const dialogRef = useRef(null);
+  const launcherRef = useRef(null);
+  const storageKey = `tpl.interview.tools.v1:${owner}:${task.id}:${task.variant}`;
+  const toolDesk = task.ticket?.optionType ? 'equity-derivatives' : deskOf(task);
+
+  const openTools = useCallback(() => {
+    const dialog = dialogRef.current;
+    if (dialog.open) return;
+    showDeskTools(dialog, window.matchMedia(dockedToolsQuery).matches);
+    setToolsState('open');
+  }, []);
+
+  useEffect(() => {
+    if (hash !== '#il-desk-tools') return;
+    const frame = requestAnimationFrame(openTools);
+    return () => cancelAnimationFrame(frame);
+  }, [hash, openTools]);
+
+  useEffect(() => {
+    const query = window.matchMedia(dockedToolsQuery);
+    const updateMode = ({ matches }) => {
+      const dialog = dialogRef.current;
+      if (!dialog.open) return;
+      const focused = dialog.contains(document.activeElement) ? document.activeElement : null;
+      dialog.close();
+      showDeskTools(dialog, matches);
+      focused?.focus({ preventScroll: true });
+    };
+    query.addEventListener('change', updateMode);
+    return () => query.removeEventListener('change', updateMode);
+  }, []);
+
+  return (
+    <div className="il-case-grid il-answer-workspace" data-deliverable={task.id === 'quote-memo' ? 'memo' : 'calculation'}>
+      <aside className="il-case-context" aria-label="Market ticket and resources" data-ticket-open={ticketOpen}>
+        <button type="button" className="il-ticket-toggle" aria-expanded={ticketOpen} aria-controls="il-ticket-content" onClick={() => setTicketOpen(open => !open)}>
+          Market ticket &amp; hints <ChevronDown aria-hidden="true" size={16}/>
+        </button>
+        <div id="il-ticket-content">
+          <EditorialTicket task={task}/>
+          <DeskResources task={task}/>
+        </div>
+      </aside>
+      <section className="il-task-main" id="il-answer" aria-labelledby="il-answer-title" tabIndex={-1}>
+        <div className="il-worksheet-toolbar">
+          <h2 id="il-answer-title">{reviewing ? 'Your correction' : 'Your analysis'}</h2>
+          <button type="button" ref={launcherRef} className="il-tools-toggle" aria-label="Use the desk tools" aria-controls="il-desk-tools" aria-expanded={toolsState === 'open'} onClick={() => {
+            if (dialogRef.current.open) dialogRef.current.close();
+            else openTools();
+          }}>
+            <PanelRightOpen size={16} aria-hidden="true"/> Desk tools
+          </button>
+        </div>
+        {children}
+      </section>
+      <dialog ref={dialogRef} className="il-desk-panel" id="il-desk-tools" aria-labelledby="il-desk-panel-title"
+        onClose={({ currentTarget }) => {
+          if (currentTarget.open) return;
+          setToolsState('closed');
+          launcherRef.current?.focus();
+        }}
+        onKeyDown={event => {
+          if (event.key !== 'Escape' || event.defaultPrevented || event.currentTarget.matches(':modal')) return;
+          event.preventDefault();
+          event.currentTarget.close();
+        }}>
+        <header className="il-desk-panel-header">
+          <h2 id="il-desk-panel-title">Desk tools</h2>
+          <button type="button" className="il-tools-close" aria-label="Close tools" onClick={() => dialogRef.current.close()}>
+            Close <X size={16} aria-hidden="true"/>
+          </button>
+        </header>
+        <div className="il-desk-panel-content">
+          {toolsState !== 'unopened' && <React.Suspense fallback={<p role="status">Loading desk tools…</p>}>
+            <InterviewDeskTools storageKey={storageKey} desk={toolDesk}/>
+          </React.Suspense>}
+        </div>
+      </dialog>
     </div>
   );
 }
@@ -399,22 +479,15 @@ function InterviewWorkspace({ auth }) {
             <section aria-label="Your assignment"><h2>Your assignment</h2><p>{task.brief}</p></section>
             <section aria-label="What this tests"><h2>What this tests</h2><p>{task.concept_note}</p></section>
           </div>
-          <nav className="il-case-shortcuts" aria-label="Case sections">
-            <a href="#il-answer">{visibleAttempt ? 'Go to the correction' : 'Go to your answer'}</a>
-            <a href="#il-desk-tools">Use the desk tools</a>
-          </nav>
-          {!token && <span className="il-preview-note">Free preview · your result is not saved. Sign in for progress across devices.</span>}
+          <div className="il-case-jump">
+            <nav className="il-case-shortcuts" aria-label="Case sections">
+              <a href="#il-answer">{visibleAttempt ? 'Go to the correction' : 'Go to your answer'}</a>
+            </nav>
+            {!token && <span className="il-preview-note">Free preview · sign in to save results.</span>}
+          </div>
         </header>
-        <div className="il-case-deck">
-          <aside className="il-case-context" aria-label="Market ticket and resources">
-            <EditorialTicket task={task}/>
-            <DeskResources task={task}/>
-          </aside>
-          <DeskWorkstation key={`${task.id}:${task.variant}`} task={task} owner={owner}/>
-        </div>
-        <div className="il-case-grid il-analysis-grid" data-deliverable={task.id === 'quote-memo' ? 'memo' : 'calculation'}>
-          <div className="il-task-main" id="il-answer" tabIndex={-1}>
-          {token && !state && !stateError ? <p className="il-loading" role="status">Restoring your saved work…</p> : !visibleAttempt ? <form className="il-answer-form" onSubmit={submit}><h2>Your analysis</h2><p className="il-muted">Enter the requested values in the units shown, then explain how you reached them. We check the numbers against the model. You review your reasoning against the correction.</p>
+        <CaseWorkArea key={`${task.id}:${task.variant}`} task={task} owner={owner} reviewing={Boolean(visibleAttempt)}>
+          {token && !state && !stateError ? <p className="il-loading" role="status">Restoring your saved work…</p> : !visibleAttempt ? <form className="il-answer-form" aria-labelledby="il-answer-title" onSubmit={submit}><p className="il-muted">Enter values in the units shown, then explain your method. After the model checks your numbers, review your reasoning against the correction.</p>
             <div className="il-numerical-questions">{task.questions.map(question => <label key={question.id} className="il-question"><span>{question.label}</span><div><input aria-label={question.label} type="number" step="any" required value={answers[question.id] ?? ''} onChange={e => setAnswers({ ...answers, [question.id]: e.target.value })}/><strong>{question.unit}</strong></div><small>Absolute tolerance ±{format(question.tolerance_abs)} {question.unit}</small></label>)}</div>
             <label className="il-reasoning"><span className="il-editorial-reasoning-prompt">{task.reasoning_prompt || 'Explain the assumptions, the decision and one limitation.'}</span><textarea aria-label="Your reasoning" required minLength={40} maxLength={5000} rows={6} value={reasoning} onChange={e => setReasoning(e.target.value)} placeholder="Explain how you reached your answer and what you would tell the interviewer."/><small>At least 40 characters and eight words. If you used a calculator, say which inputs and method you used.</small></label>
             <div className="il-actions"><button type="submit" className="btn btn-primary" disabled={!ready || busy}>{busy ? 'Checking your answer…' : previousAttempts.length ? 'Submit a reviewed retry' : 'Submit & check my answer'} <ArrowRight size={16}/></button><span className="il-muted">{token ? 'Submitted attempts are saved to your account' : 'Preview only · not saved'}</span></div>
@@ -422,8 +495,7 @@ function InterviewWorkspace({ auth }) {
           </form> : <Feedback key={visibleAttempt.id} attempt={visibleAttempt} task={task} token={token} onReviewed={() => refreshState().catch(cause => setError(cause.message))} onError={setError}/>}
           {previousAttempts.length > 0 && <details className="il-history"><summary>{previousAttempts.length} saved attempt{previousAttempts.length > 1 ? 's' : ''} for this version</summary>{previousAttempts.map(item => <button type="button" key={item.id} onClick={() => setAttempt(item)}><span>{item.created_at ? new Date(typeof item.created_at === 'number' ? item.created_at * 1000 : item.created_at).toLocaleString('en-GB') : 'Saved attempt'} · {item.numerical_pass ? 'Numerical check passed' : 'Needs review'}</span><small>{item.independent ? 'Independent' : 'Reviewed'}</small></button>)}</details>}
           {visibleAttempt && <button className="btn btn-ghost il-retry" onClick={() => { restoredPhase.current = `${owner}:${caseId}:${variant}`; setAttempt(null); submitKey.current = null; }}><RotateCcw size={14}/>Practise this version again · reviewed retry</button>}
-          </div>
-        </div>
+        </CaseWorkArea>
         <Link className="il-generate-link il-related-exercise" to={generatorLink(deskOf(task))}>Create another exercise for this desk <ArrowRight size={14} aria-hidden="true"/></Link>
       </>}
       {!taskPending && !taskMatches && <div className="il-unavailable"><h1>{accountRequired ? 'Continue with a verified account.' : taskErrorStatus === 404 ? 'That case was not found.' : 'This case could not be opened.'}</h1><p>{accountRequired ? 'The free first case remains available. A verified account opens the full desk library and saves your attempts.' : 'Your current draft is kept on this device. Retry below, or return to the desk library.'}</p><div className="il-actions">{accountRequired ? <><Link className="btn btn-primary" to="/interview/call-quote">Try the free case</Link><Link className="btn btn-outline" to={interviewAuthLink('signup', caseId, variant)}>Create a free account</Link><Link to={interviewAuthLink('login', caseId, variant)}>Sign in</Link></> : <Link className="btn btn-outline" to="/interview">Desk library</Link>}</div></div>}
