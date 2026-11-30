@@ -84,6 +84,49 @@ const mockSupabase = (page) => page.route(`${supabaseOrigin}/**`, async (route) 
 });
 const downloadText = async (download) => readFile(await download.path(), 'utf8');
 
+const RUN_SELECTOR = '[data-binomial-run="true"]';
+const RESULTS_SELECTOR = '[data-binomial-results="true"]';
+const ERROR_SELECTOR = '[data-binomial-error="true"]';
+const CONSTRUCT_LABEL = 'Explore';
+
+const workspaceView = async (page, name) => {
+  const toggle = page.getByRole('button', { name: 'Contract & assumptions', exact: true });
+  if (await toggle.getAttribute('aria-expanded') === 'true') await page.getByRole('button', { name: 'Close assumptions', exact: true }).click();
+  await page.getByRole('tab', { name, exact: true }).click();
+};
+const openAssumptions = async page => {
+  const toggle = page.getByRole('button', { name: 'Contract & assumptions', exact: true });
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+};
+const expandAssumptions = async page => {
+  await openAssumptions(page);
+  for (const section of await page.locator('.focus-canvas__assumption-section').all()) {
+    if (!(await section.getAttribute('open') !== null)) await section.locator(':scope > summary').click();
+  }
+};
+const runAnalysis = async page => {
+  await openAssumptions(page);
+  await page.locator(RUN_SELECTOR).click();
+  await page.waitForFunction(({ result, error }) => document.querySelector(result) || document.querySelector(error), { result: RESULTS_SELECTOR, error: ERROR_SELECTOR });
+  if (await page.locator(ERROR_SELECTOR).count()) return;
+  await workspaceView(page, 'Analyze');
+};
+const selectAnalysisTab = async (page, name) => { await workspaceView(page, 'Analyze'); await page.getByRole('tab', { name, exact: true }).click(); };
+const exportFromEvidence = async (page, name) => { await workspaceView(page, 'Model & evidence'); await page.getByRole('button', { name, exact: true }).click(); };
+const choosePreset = async (page, name) => { await workspaceView(page, CONSTRUCT_LABEL); await page.getByRole('button', { name, exact: true }).click(); };
+const fillAssumption = async (page, name, value) => {
+  await openAssumptions(page);
+  const field = page.getByLabel(name, { exact: true });
+  const details = field.locator('xpath=ancestor::details').first();
+  if (await details.count() && await details.getAttribute('open') === null) await details.locator(':scope > summary').click();
+  await field.fill(value);
+};
+const showLegTable = async page => {
+  await workspaceView(page, 'Analyze');
+  const details = page.locator('.focus-lab-table-editor');
+  if (await details.getAttribute('open') === null) await details.locator(':scope > summary').click();
+};
+
 let server;
 let browser;
 let serverOutput = '';
@@ -148,7 +191,7 @@ try {
 
   await step(3, 'Student route and explicit contract', 'bearer-bound entitlement', async () => {
     await page.goto(`${baseUrl}/tools/binomial`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: 'American Option & CRR Lattice Lab', exact: true }).first().waitFor();
+    await page.getByRole('heading', { name: 'Binomial Tree Explorer.', exact: true }).first().waitFor(); assert.equal(await page.locator('[data-page-title="American Option & CRR Lattice Lab"]').count(), 1); await expandAssumptions(page);
     assert.equal(bearerObserved, true);
     assert.equal(await page.locator('[data-binomial-lab="true"]').count(), 1);
     const text = await page.locator('body').innerText();
@@ -157,7 +200,7 @@ try {
   }, 'price and audit the default American put');
 
   await step(4, 'American put exercise audit', 'S=K=100; r=5%; vol=20%; N=300', async () => {
-    await page.getByRole('button', { name: 'Price & audit lattice', exact: true }).click();
+    await runAnalysis(page);
     await page.locator('[data-binomial-results="true"]').waitFor({ timeout: 20_000 });
     const text = await page.locator('[data-binomial-results="true"]').innerText();
     assert.match(text, /american put · 300 steps/i);
@@ -166,7 +209,7 @@ try {
     assert.match(text, /European same-tree/i);
     assert.match(text, /p\*\s+0\./i);
     assert.ok(workerRequests >= 1, 'worker asset was not requested');
-    await page.getByRole('tab', { name: 'Exercise', exact: true }).click();
+    await selectAnalysisTab(page, 'Exercise');
     const exerciseText = await page.locator('[data-binomial-results="true"]').innerText();
     assert.match(exerciseText, /Optimal exercise frontier/);
     assert.match(exerciseText, /exercise nodes; first at step/);
@@ -175,10 +218,10 @@ try {
   }, 'inspect Greeks and retained node decisions');
 
   await step(5, 'Greeks and node-level evidence', 'same canonical American-put run', async () => {
-    await page.getByRole('tab', { name: 'Greeks', exact: true }).click();
+    await selectAnalysisTab(page, 'Greeks');
     const greekText = await page.locator('[data-binomial-results="true"]').innerText();
     for (const marker of ['Delta', 'Gamma', 'Vega', 'Theta', 'Rho', 'Signed position', 'per +1 vol point']) assert.ok(greekText.includes(marker), `missing ${marker}`);
-    await page.getByRole('tab', { name: 'Node audit', exact: true }).click();
+    await selectAnalysisTab(page, 'Node audit');
     const nodeText = await page.locator('[data-binomial-node-table="true"]').innerText();
     for (const marker of ['Intrinsic', 'Continuation', 'Option value', 'Decision', 'hold']) assert.ok(nodeText.includes(marker), `missing node marker ${marker}`);
     return 'five convention-labelled Greeks and retained intrinsic/continuation/decision nodes visible';
@@ -186,24 +229,24 @@ try {
 
   let dividendAnalysisId = '';
   await step(6, 'Dividend-call frontier and evidence', 'q=12%; K=90; American call', async () => {
-    await page.getByRole('button', { name: 'Dividend call', exact: true }).click();
-    await page.getByRole('button', { name: 'Price & audit lattice', exact: true }).click();
+    await choosePreset(page, 'Dividend call');
+    await runAnalysis(page);
     await page.locator('[data-binomial-results="true"]').waitFor({ timeout: 20_000 });
     const text = await page.locator('[data-binomial-results="true"]').innerText();
     assert.match(text, /american call · 300 steps/i);
     assert.match(text, /Early-exercise premium\s+USD [3-9]/i);
-    await page.getByRole('tab', { name: 'Exercise', exact: true }).click();
+    await selectAnalysisTab(page, 'Exercise');
     assert.match(await page.locator('[data-binomial-results="true"]').innerText(), /Boundary is lowest exercised spot by date/);
-    const [jsonDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'JSON', exact: true }).click()]);
+    const [jsonDownload] = await Promise.all([page.waitForEvent('download'), exportFromEvidence(page, 'JSON')]);
     const json = JSON.parse(await downloadText(jsonDownload));
     dividendAnalysisId = json.analysisId;
     assert.ok(json.valuation.earlyExercisePremiumPerUnit > 3);
     assert.ok(json.earlyExercise.boundary.length > 250);
-    const [convergenceDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Convergence CSV', exact: true }).click()]);
+    const [convergenceDownload] = await Promise.all([page.waitForEvent('download'), exportFromEvidence(page, 'Convergence CSV')]);
     const convergenceCsv = await downloadText(convergenceDownload);
     assert.match(convergenceCsv, /^schemaVersion,engineVersion,analysisId,exerciseStyle,optionType,steps,pricePerUnit,europeanPricePerUnit,blackScholesBenchmark,absoluteBenchmarkError\n/);
     assert.ok(convergenceCsv.includes(dividendAnalysisId));
-    const [frontierDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Frontier CSV', exact: true }).click()]);
+    const [frontierDownload] = await Promise.all([page.waitForEvent('download'), exportFromEvidence(page, 'Frontier CSV')]);
     const frontierCsv = await downloadText(frontierDownload);
     assert.match(frontierCsv, /^schemaVersion,engineVersion,analysisId,optionType,step,timeYears,boundarySpot,exerciseNodeCount\n/);
     assert.ok(frontierCsv.includes(dividendAnalysisId));
@@ -211,26 +254,26 @@ try {
   }, 'benchmark a European contract against Black-Scholes');
 
   await step(7, 'European benchmark honesty', 'European ATM call; N=1000', async () => {
-    await page.getByRole('button', { name: 'European benchmark', exact: true }).click();
-    await page.getByRole('button', { name: 'Price & audit lattice', exact: true }).click();
+    await choosePreset(page, 'European benchmark');
+    await runAnalysis(page);
     await page.locator('[data-binomial-results="true"]').waitFor({ timeout: 20_000 });
-    const [jsonDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'JSON', exact: true }).click()]);
+    const [jsonDownload] = await Promise.all([page.waitForEvent('download'), exportFromEvidence(page, 'JSON')]);
     const json = JSON.parse(await downloadText(jsonDownload));
     assert.equal(json.input.exerciseStyle, 'european');
     assert.equal(json.input.steps, 1_000);
     assert.ok(json.valuation.benchmarkAbsoluteError < 0.003);
-    await page.getByRole('tab', { name: 'Exercise', exact: true }).click();
+    await selectAnalysisTab(page, 'Exercise');
     assert.match(await page.locator('[data-binomial-results="true"]').innerText(), /Only terminal payoff is exercisable/);
     return `CRR=${json.valuation.pricePerUnit.toFixed(6)}; BS error=${json.valuation.benchmarkAbsoluteError.toExponential(2)}; exercise limitation explicit`;
   }, 'reject an invalid no-arbitrage probability without stale output');
 
   await step(8, 'Fail-closed stale clearing', 'vol=1%; r=15%; N=5', async () => {
     const historyBefore = await page.getByText(/^Run \d+$/).count();
-    await page.getByLabel('Binomial volatility').fill('1');
-    await page.getByLabel('Binomial risk-free rate').fill('15');
-    await page.getByLabel('Binomial steps').fill('5');
+    await fillAssumption(page, 'Binomial volatility', '1');
+    await fillAssumption(page, 'Binomial risk-free rate', '15');
+    await fillAssumption(page, 'Binomial steps', '5');
     assert.equal(await page.locator('[data-binomial-results="true"]').count(), 0, 'input edit retained stale results');
-    await page.getByRole('button', { name: 'Price & audit lattice', exact: true }).click();
+    await runAnalysis(page);
     await page.locator('[data-binomial-error="true"]').waitFor();
     assert.match(await page.locator('[data-binomial-error="true"]').innerText(), /outside \[0,1\]/);
     assert.equal(await page.locator('[data-binomial-results="true"]').count(), 0);
@@ -239,8 +282,8 @@ try {
   }, 'verify mobile layout and local-data privacy');
 
   await step(9, 'Mobile layout and privacy gate', '390×844 American-put run', async () => {
-    await page.getByRole('button', { name: 'American put', exact: true }).click();
-    await page.getByRole('button', { name: 'Price & audit lattice', exact: true }).click();
+    await choosePreset(page, 'American put');
+    await runAnalysis(page);
     await page.locator('[data-binomial-results="true"]').waitFor({ timeout: 20_000 });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
@@ -258,12 +301,13 @@ try {
       }),
     }));
     assert.deepEqual({ viewport: dimensions.viewport, document: dimensions.document }, { viewport: 390, document: 390 }, `mobile overflow: ${JSON.stringify({ offenders: dimensions.offenders, containers: dimensions.containers })}`);
+    await openAssumptions(page);
     const runButton = page.getByRole('button', { name: 'Price & audit lattice', exact: true });
     await runButton.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const runButtonBox = await runButton.boundingBox();
     assert.ok(runButtonBox && runButtonBox.height >= 44, `mobile run CTA height is ${runButtonBox?.height ?? 'missing'}px`);
     assert.ok(runButtonBox.y >= 0 && runButtonBox.y + runButtonBox.height <= 844 - 56, 'mobile run CTA is obscured by a viewport edge or fixed dock');
-    await page.getByRole('tab', { name: 'Exercise', exact: true }).click();
+    await selectAnalysisTab(page, 'Exercise');
     assert.ok(await page.locator('[data-binomial-results="true"] svg').count() > 0);
     await page.screenshot({ path: path.join(shotsDirectory, 'binomial-mobile.png'), fullPage: true });
     assert.equal(calculationLeaks.length, 0);

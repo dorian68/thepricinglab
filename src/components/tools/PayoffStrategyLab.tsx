@@ -38,9 +38,9 @@ import {
   buildPayoffJson,
   buildPayoffScenarioCsv,
 } from '@/lib/payoffStrategy.mjs';
-import ToolPageLayout from './ToolPageLayout';
+import ToolPageLayout, { ToolMethodology } from './ToolPageLayout';
+import { FocusCanvas, FocusPanel, AssumptionSection } from './FocusCanvas';
 import { readPayoffPreset } from '@/lib/interviewToolContext.mjs';
-import { uncoverFormControl } from '@/lib/scrollVisibility.mjs';
 import PayoffExplorer from './PayoffExplorer';
 import './PayoffEditorial.css';
 
@@ -172,19 +172,14 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
   const [busy, setBusy] = useState(false);
   const [showGross, setShowGross] = useState(true);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [analysisTab, setAnalysisTab] = useState('profile');
   const [selectedLegId, setSelectedLegId] = useState<string | null>(null);
   const [showMobileTable, setShowMobileTable] = useState(false);
   const [preview, setPreview] = useState<{ key: string; value: StrategyResult | null; error: string | null }>({ key: '', value: null, error: null });
   const nextId = useRef(1);
   const nextRun = useRef(1);
   const inputRevision = useRef(0);
-  useEffect(()=>{
-    if(!result)return;
-    const frame=requestAnimationFrame(()=>uncoverFormControl(document.querySelector('[data-payoff-strategy-lab]')));
-    return()=>cancelAnimationFrame(frame);
-  },[result]);
-
-  const invalidate = (action: () => void) => {
+const invalidate = (action: () => void) => {
     inputRevision.current += 1;
     action();
     setResult(null);
@@ -278,7 +273,7 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
         legs: analysis.legs.length,
         currency: analysis.input.currency,
         premium: Math.abs(analysis.summary.netEntryPremium),
-        premiumLabel: analysis.summary.netEntryPremium >= 0 ? 'Net debit' : 'Net credit',
+        premiumLabel: analysis.summary.netEntryPremium >= 0 ? 'Net debit' as const : 'Net credit' as const,
         maxProfit: analysis.bounds.maxProfit.kind === 'unlimited' ? 'Unlimited' : formatMoney(analysis.bounds.maxProfit.amount, analysis.input.currency),
         maxLoss: analysis.bounds.maxLoss.kind === 'unlimited' ? 'Unlimited' : formatMoney(analysis.bounds.maxLoss.amount, analysis.input.currency),
       }, ...current].slice(0, 8));
@@ -316,11 +311,10 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
       <p className="payoff-studio__reference-value">BSM reference <output>{preview.key === previewKey && preview.value ? formatNumber(selectedReference, 4) : '—'} {currency} / unit</output></p>
       <button className="payoff-studio__remove" type="button" onClick={() => removeLeg(selectedLeg.id)}>Remove selected leg</button>
     </div> : <p className="payoff-studio__empty">Add an option leg to build a profile.</p>}
-    <a className="payoff-studio__full-link" href="#payoff-full-lab">Market assumptions &amp; full analysis <span aria-hidden="true">↗</span></a>
   </>;
 
   return (
-    <ToolPageLayout
+    <ToolPageLayout focusCanvas
       title="Option Strategy & Terminal P&L Lab"
       metaDescription="Build European vanilla option strategies with exact terminal P&L bounds, signed Black-Scholes Greeks and reproducible evidence exports."
       headline="Option Strategy & Terminal P&L Lab"
@@ -339,12 +333,13 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
         { label: 'Model limits', content: 'No live market quote is claimed. The lab excludes early exercise, smile/skew, path dependence, transaction costs, margin and liquidity.' },
       ]}
     >
-      <div data-payoff-strategy-lab="true" className="payoff-editorial space-y-6 min-w-0">
-        <div className="payoff-studio__presets" aria-label="Strategy presets">{['Bull call spread', 'Long straddle', 'Butterfly', 'Iron condor', 'Naked short call', 'Long call', 'Bear put spread', 'Short strangle'].map(preset => <Button key={preset} variant="ghost" size="sm" onClick={() => loadPreset(preset)}>{preset}</Button>)}</div>
-        <PayoffExplorer analysis={result || (preview.key === previewKey ? preview.value : null)} error={preview.key === previewKey ? preview.error : null} editor={legEditor} selectedLeg={selectedLeg?.id || null}/>
-        <div id="payoff-full-lab" className="payoff-editorial__full-heading"><h2>Full strategy analysis</h2><p>Exact market assumptions, all legs, scenario decomposition and reproducible evidence.</p></div>
-        <div className="tool-workspace__columns tool-workspace__columns--portfolio">
-          <Card className="h-fit space-y-5 p-5 min-w-0">
+      <div data-payoff-strategy-lab="true" className="payoff-editorial payoff-focus min-w-0">
+        <FocusCanvas title={<>Payoff <em>Studio.</em></>} eyebrow="Tools / Derivatives" description="What risk am I actually taking?" wide
+          headerActions={<Badge variant="outline">Starter</Badge>} inspectorLabel="Contract & assumptions" inspectorTitle="Build the strategy" inspectorHint="Exact tails and breakevens over Sₜ ≥ 0. No market data or live quote is requested."
+          views={{ explore: 'Construct', analyze: 'Analyze', evidence: 'Model & evidence' }}
+          inspector={<>
+            <AssumptionSection title="Selected leg" summary={selectedLeg ? selectedLeg.side + ' ' + selectedLeg.type + ' · K ' + formatNumber(selectedLeg.strike) : 'No leg'} defaultOpen>{legEditor}</AssumptionSection>
+            <AssumptionSection title="Market & contract" summary={currency + ' · σ ' + volatilityPercent + '% · ' + maturityDays + ' days'}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">Input contract</p>
@@ -383,10 +378,41 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
             <div className="rounded-md border bg-secondary/20 p-3 text-xs text-muted-foreground">
               Price, strike and premium are {currency || 'currency'} per underlying unit. Quantity counts contracts; multiplier converts to portfolio currency amounts.
             </div>
-          </Card>
+          </AssumptionSection>
+            <Button variant="finance" size="lg" className="min-h-[44px] w-full" data-payoff-run="true" disabled={busy || legs.length === 0} onClick={() => void analyze()}>
+              <BarChart3 className="mr-2 h-4 w-4" /> {busy ? 'Analyzing…' : 'Analyze exact strategy'}
+            </Button>
+            {error && <Alert variant="destructive" data-payoff-error="true"><AlertTriangle className="h-4 w-4" /><AlertTitle>Analysis rejected</AlertTitle><AlertDescription>{error} No prior result is retained.</AlertDescription></Alert>}
+            {result && <p className="focus-canvas__status">Analysis ready. Close assumptions to explore the profile, or choose Analyze for the detailed run.</p>}
+          </>}>
+          <FocusPanel view="explore">
+            <div className="payoff-studio__presets" aria-label="Strategy presets">{['Bull call spread', 'Long straddle', 'Butterfly', 'Iron condor', 'Naked short call', 'Long call', 'Bear put spread', 'Short strangle'].map(preset => <Button key={preset} variant="ghost" size="sm" onClick={() => loadPreset(preset)}>{preset}</Button>)}</div>
+            <PayoffExplorer embedded analysis={result || (preview.key === previewKey ? preview.value : null)} error={preview.key === previewKey ? preview.error : null} selectedLeg={selectedLeg?.id || null} onSelectLeg={setSelectedLegId}/>
+          </FocusPanel>
+          <FocusPanel view="analyze">
+            {result ? <div data-payoff-results="true" className="focus-lab-report space-y-5 min-w-0">
+              <div className="tool-workspace__metric-strip">
+                {[
+                  [netPremiumLabel, formatMoney(netPremiumAmount, resultCurrency), result.summary.netEntryPremium < 0 ? 'text-emerald-500' : ''],
+                  ['Maximum profit', result.bounds.maxProfit.kind === 'unlimited' ? 'Unlimited ↑' : formatMoney(result.bounds.maxProfit.amount, resultCurrency), 'text-emerald-500'],
+                  ['Maximum loss', result.bounds.maxLoss.kind === 'unlimited' ? 'Unlimited ↓' : formatMoney(result.bounds.maxLoss.amount, resultCurrency), 'text-red-500'],
+                  ['Breakevens', result.breakevens.length ? result.breakevens.map((value) => formatNumber(value, 3)).join(' · ') : 'None', ''],
+                ].map(([label, value, color]) => <Card key={label} className="p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p><p className={`mt-2 text-xl font-semibold ${color}`}>{value}</p></Card>)}
+              </div>
+              <Tabs value={analysisTab} onValueChange={setAnalysisTab} className="min-w-0">
+                <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-4"><TabsTrigger value="profile">P&L profile</TabsTrigger><TabsTrigger value="scenarios">Scenarios</TabsTrigger><TabsTrigger value="greeks">Greeks</TabsTrigger></TabsList>
+                <TabsContent value="profile" className="mt-4">
+                  <Card className="p-5 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Terminal strategy profile</h3><p className="mt-1 text-xs text-muted-foreground">Net P&L includes entry premiums. Gross signed intrinsic payoff is optional.</p></div><Button variant={showGross ? 'secondary' : 'outline'} size="sm" onClick={() => setShowGross((current) => !current)}>{showGross ? 'Hide gross payoff' : 'Show gross payoff'}</Button></div>
+                    <div className="mt-4 h-[340px] min-w-0" data-payoff-chart="true"><ResponsiveContainer width="100%" height="100%"><LineChart data={result.curve} margin={{ top: 12, right: 20, left: 16, bottom: 8 }}><CartesianGrid strokeDasharray="3 3" opacity={0.25} /><XAxis dataKey="terminalSpot" type="number" domain={['dataMin', 'dataMax']} tickFormatter={(value) => formatNumber(value, 0)} /><YAxis domain={chartDomain} tickFormatter={(value) => formatNumber(value, 0)} width={76} /><Tooltip formatter={(value: number, name: string) => [formatMoney(Number(value), resultCurrency), name]} labelFormatter={(value) => `Terminal spot ${formatNumber(Number(value), 3)}`} /><Legend /><ReferenceLine y={0} stroke="#94a3b8" />{result.breakevens.map((value) => <ReferenceLine key={value} x={value} stroke="#f59e0b" strokeDasharray="4 4" label={{ value: `BE ${formatNumber(value, 2)}`, position: 'insideTopRight', fill: '#f59e0b', fontSize: 10 }} />)}<Line type="linear" dataKey="terminalPnl" name="Net terminal P&L" stroke="#ef4444" strokeWidth={2.5} dot={false} isAnimationActive={false} />{showGross && <Line type="linear" dataKey="grossPayoff" name="Gross signed payoff" stroke="#3b82f6" strokeDasharray="5 4" dot={false} isAnimationActive={false} />}</LineChart></ResponsiveContainer></div>
+                  </Card>
+                </TabsContent>
+                <TabsContent value="scenarios" className="mt-4"><Card className="p-5 min-w-0"><h3 className="font-semibold">Exact scenario decomposition</h3><p className="mt-1 text-xs text-muted-foreground">Includes zero, spot-relative levels, every strike and every breakeven.</p><div className="mt-4 overflow-x-auto rounded-md border"><Table className="min-w-[760px]"><TableHeader><TableRow><TableHead className="sticky left-0 bg-background">Terminal spot</TableHead><TableHead className="text-right">Gross payoff</TableHead><TableHead className="text-right">Net P&L</TableHead>{result.legs.map((leg) => <TableHead key={leg.id} className="text-right">{leg.id}</TableHead>)}</TableRow></TableHeader><TableBody>{result.scenarios.map((scenario) => <TableRow key={scenario.terminalSpot}><TableCell className="sticky left-0 bg-background font-mono">{formatNumber(scenario.terminalSpot, 3)}</TableCell><TableCell className="text-right font-mono">{formatMoney(scenario.grossPayoff, resultCurrency)}</TableCell><TableCell className={`text-right font-mono ${scenario.terminalPnl >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{formatMoney(scenario.terminalPnl, resultCurrency)}</TableCell>{scenario.legContributions.map((leg) => <TableCell key={leg.id} className="text-right font-mono text-xs">{formatSigned(leg.terminalPnl, 2)}</TableCell>)}</TableRow>)}</TableBody></Table></div></Card></TabsContent>
+                <TabsContent value="greeks" className="mt-4"><div className="space-y-4"><Card className="p-5"><h3 className="font-semibold">Signed portfolio Greeks</h3><p className="mt-1 text-xs text-muted-foreground">Delta/Gamma per +1 spot unit · Vega/Rho per +1 percentage point · Theta per calendar day.</p><div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">{Object.entries(result.greeks).map(([key, value]) => <div key={key} className="rounded-md border bg-secondary/20 p-3"><p className="text-xs uppercase text-muted-foreground">{key}</p><p className={`mt-1 font-mono font-semibold ${value >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{formatSigned(value, 4)}</p></div>)}</div></Card><Card className="p-5 min-w-0"><h3 className="font-semibold">Per-leg valuation audit</h3><div className="mt-4 overflow-x-auto rounded-md border"><Table className="min-w-[900px]"><TableHeader><TableRow><TableHead className="sticky left-0 bg-background">Leg</TableHead><TableHead className="text-right">Entry premium</TableHead><TableHead className="text-right">BSM premium</TableHead>{['Delta', 'Gamma', 'Vega', 'Theta', 'Rho'].map((name) => <TableHead key={name} className="text-right">{name}</TableHead>)}</TableRow></TableHeader><TableBody>{result.legs.map((leg) => <TableRow key={leg.id}><TableCell className="sticky left-0 bg-background font-mono text-xs">{leg.side} {leg.quantity}× {leg.type} K={formatNumber(leg.strike, 2)}</TableCell><TableCell className="text-right font-mono">{formatNumber(leg.entryPremium, 4)}</TableCell><TableCell className="text-right font-mono">{formatNumber(leg.modelPremium, 4)}</TableCell>{(['delta', 'gamma', 'vega', 'theta', 'rho'] as const).map((key) => <TableCell key={key} className="text-right font-mono text-xs">{formatSigned(leg.greeks[key], 4)}</TableCell>)}</TableRow>)}</TableBody></Table></div></Card></div></TabsContent>
 
-          <div className="space-y-5 min-w-0">
-            <Card className="p-5 space-y-4 min-w-0" data-payoff-legs="true">
+              </Tabs>
+            </div> : <div data-payoff-empty="true" className="focus-lab-empty"><h2>Make the construction reproducible.</h2><p>The live profile above uses your current inputs. Open Contract & assumptions and run Analyze exact strategy to create the full scenarios, Greeks and exportable evidence.</p></div>}
+            <details className="focus-lab-table-editor"><summary>All legs table · {legs.length} positions</summary><Card className="p-5 space-y-4 min-w-0" data-payoff-legs="true">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">Strategy definition</p>
@@ -424,36 +450,12 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
                 </Table>
               </div>
               <p className="payoff-studio__table-note text-xs text-muted-foreground sm:hidden">Edit one leg in the Studio above, or open the full table; the leg identifier stays pinned.</p>
-            <Button variant="finance" size="lg" className="min-h-[44px] w-full" data-payoff-run="true" disabled={busy || legs.length === 0} onClick={() => void analyze()}>
-              <BarChart3 className="mr-2 h-4 w-4" /> {busy ? 'Analyzing…' : 'Analyze exact strategy'}
-            </Button>
-            </Card>
 
-            {error && <Alert variant="destructive" data-payoff-error="true"><AlertTriangle className="h-4 w-4" /><AlertTitle>Analysis rejected</AlertTitle><AlertDescription>{error} No prior result is retained.</AlertDescription></Alert>}
-            {!result && !error && <Card className="min-h-[260px] border-dashed p-8 grid place-items-center text-center" data-payoff-empty="true"><div className="max-w-md"><BarChart3 className="mx-auto h-9 w-9 text-primary" /><h3 className="mt-3 font-semibold">Ready for a fail-closed analysis</h3><p className="mt-2 text-sm text-muted-foreground">Choose a preset or edit the legs, then run the exact terminal-domain engine. Input edits invalidate prior results.</p></div></Card>}
-
-            {result && <div className="tool-workspace__report space-y-5 min-w-0" data-payoff-results="true">
-              <div className="tool-workspace__metric-strip">
-                {[
-                  [netPremiumLabel, formatMoney(netPremiumAmount, resultCurrency), result.summary.netEntryPremium < 0 ? 'text-emerald-500' : ''],
-                  ['Maximum profit', result.bounds.maxProfit.kind === 'unlimited' ? 'Unlimited ↑' : formatMoney(result.bounds.maxProfit.amount, resultCurrency), 'text-emerald-500'],
-                  ['Maximum loss', result.bounds.maxLoss.kind === 'unlimited' ? 'Unlimited ↓' : formatMoney(result.bounds.maxLoss.amount, resultCurrency), 'text-red-500'],
-                  ['Breakevens', result.breakevens.length ? result.breakevens.map((value) => formatNumber(value, 3)).join(' · ') : 'None', ''],
-                ].map(([label, value, color]) => <Card key={label} className="p-4"><p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p><p className={`mt-2 text-xl font-semibold ${color}`}>{value}</p></Card>)}
-              </div>
-
-              <Tabs defaultValue="profile" className="min-w-0">
-                <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-4"><TabsTrigger value="profile">P&L profile</TabsTrigger><TabsTrigger value="scenarios">Scenarios</TabsTrigger><TabsTrigger value="greeks">Greeks</TabsTrigger><TabsTrigger value="audit">Audit & history</TabsTrigger></TabsList>
-                <TabsContent value="profile" className="mt-4">
-                  <Card className="p-5 min-w-0">
-                    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">Terminal strategy profile</h3><p className="mt-1 text-xs text-muted-foreground">Net P&L includes entry premiums. Gross signed intrinsic payoff is optional.</p></div><Button variant={showGross ? 'secondary' : 'outline'} size="sm" onClick={() => setShowGross((current) => !current)}>{showGross ? 'Hide gross payoff' : 'Show gross payoff'}</Button></div>
-                    <div className="mt-4 h-[340px] min-w-0" data-payoff-chart="true"><ResponsiveContainer width="100%" height="100%"><LineChart data={result.curve} margin={{ top: 12, right: 20, left: 16, bottom: 8 }}><CartesianGrid strokeDasharray="3 3" opacity={0.25} /><XAxis dataKey="terminalSpot" type="number" domain={['dataMin', 'dataMax']} tickFormatter={(value) => formatNumber(value, 0)} /><YAxis domain={chartDomain} tickFormatter={(value) => formatNumber(value, 0)} width={76} /><Tooltip formatter={(value: number, name: string) => [formatMoney(Number(value), resultCurrency), name]} labelFormatter={(value) => `Terminal spot ${formatNumber(Number(value), 3)}`} /><Legend /><ReferenceLine y={0} stroke="#94a3b8" />{result.breakevens.map((value) => <ReferenceLine key={value} x={value} stroke="#f59e0b" strokeDasharray="4 4" label={{ value: `BE ${formatNumber(value, 2)}`, position: 'insideTopRight', fill: '#f59e0b', fontSize: 10 }} />)}<Line type="linear" dataKey="terminalPnl" name="Net terminal P&L" stroke="#ef4444" strokeWidth={2.5} dot={false} isAnimationActive={false} />{showGross && <Line type="linear" dataKey="grossPayoff" name="Gross signed payoff" stroke="#3b82f6" strokeDasharray="5 4" dot={false} isAnimationActive={false} />}</LineChart></ResponsiveContainer></div>
-                  </Card>
-                </TabsContent>
-                <TabsContent value="scenarios" className="mt-4"><Card className="p-5 min-w-0"><h3 className="font-semibold">Exact scenario decomposition</h3><p className="mt-1 text-xs text-muted-foreground">Includes zero, spot-relative levels, every strike and every breakeven.</p><div className="mt-4 overflow-x-auto rounded-md border"><Table className="min-w-[760px]"><TableHeader><TableRow><TableHead className="sticky left-0 bg-background">Terminal spot</TableHead><TableHead className="text-right">Gross payoff</TableHead><TableHead className="text-right">Net P&L</TableHead>{result.legs.map((leg) => <TableHead key={leg.id} className="text-right">{leg.id}</TableHead>)}</TableRow></TableHeader><TableBody>{result.scenarios.map((scenario) => <TableRow key={scenario.terminalSpot}><TableCell className="sticky left-0 bg-background font-mono">{formatNumber(scenario.terminalSpot, 3)}</TableCell><TableCell className="text-right font-mono">{formatMoney(scenario.grossPayoff, resultCurrency)}</TableCell><TableCell className={`text-right font-mono ${scenario.terminalPnl >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{formatMoney(scenario.terminalPnl, resultCurrency)}</TableCell>{scenario.legContributions.map((leg) => <TableCell key={leg.id} className="text-right font-mono text-xs">{formatSigned(leg.terminalPnl, 2)}</TableCell>)}</TableRow>)}</TableBody></Table></div></Card></TabsContent>
-                <TabsContent value="greeks" className="mt-4"><div className="space-y-4"><Card className="p-5"><h3 className="font-semibold">Signed portfolio Greeks</h3><p className="mt-1 text-xs text-muted-foreground">Delta/Gamma per +1 spot unit · Vega/Rho per +1 percentage point · Theta per calendar day.</p><div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">{Object.entries(result.greeks).map(([key, value]) => <div key={key} className="rounded-md border bg-secondary/20 p-3"><p className="text-xs uppercase text-muted-foreground">{key}</p><p className={`mt-1 font-mono font-semibold ${value >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{formatSigned(value, 4)}</p></div>)}</div></Card><Card className="p-5 min-w-0"><h3 className="font-semibold">Per-leg valuation audit</h3><div className="mt-4 overflow-x-auto rounded-md border"><Table className="min-w-[900px]"><TableHeader><TableRow><TableHead className="sticky left-0 bg-background">Leg</TableHead><TableHead className="text-right">Entry premium</TableHead><TableHead className="text-right">BSM premium</TableHead>{['Delta', 'Gamma', 'Vega', 'Theta', 'Rho'].map((name) => <TableHead key={name} className="text-right">{name}</TableHead>)}</TableRow></TableHeader><TableBody>{result.legs.map((leg) => <TableRow key={leg.id}><TableCell className="sticky left-0 bg-background font-mono text-xs">{leg.side} {leg.quantity}× {leg.type} K={formatNumber(leg.strike, 2)}</TableCell><TableCell className="text-right font-mono">{formatNumber(leg.entryPremium, 4)}</TableCell><TableCell className="text-right font-mono">{formatNumber(leg.modelPremium, 4)}</TableCell>{(['delta', 'gamma', 'vega', 'theta', 'rho'] as const).map((key) => <TableCell key={key} className="text-right font-mono text-xs">{formatSigned(leg.greeks[key], 4)}</TableCell>)}</TableRow>)}</TableBody></Table></div></Card></div></TabsContent>
-                <TabsContent value="audit" className="mt-4"><div className="grid gap-4 lg:grid-cols-2"><Card className="p-5"><h3 className="font-semibold">Conventions & limits</h3><div className="mt-3 space-y-3 text-sm">{result.diagnostics.warnings.map((warning) => <Alert key={warning.code} className="border-amber-500/30 bg-amber-500/5"><AlertTriangle className="h-4 w-4 text-amber-500" /><AlertTitle>{warning.code.replaceAll('_', ' ')}</AlertTitle><AlertDescription>{warning.message}</AlertDescription></Alert>)}<div className="rounded-md border p-3 text-xs text-muted-foreground"><p>{result.conventions.premiumRule}</p><p className="mt-2">{result.conventions.marketDataStatus}</p><ul className="mt-2 list-disc space-y-1 pl-5">{result.conventions.limitations.map((limit) => <li key={limit}>{limit}</li>)}</ul></div></div></Card><Card className="p-5" data-payoff-history="true"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Successful session runs</h3><Button variant="ghost" size="sm" onClick={() => setHistory([])}><RotateCcw className="mr-2 h-4 w-4" /> Clear</Button></div>{history.length ? <div className="mt-3 space-y-2">{history.map((item) => <div key={`${item.run}-${item.analysisId}`} className="rounded-md border p-3 text-xs" data-payoff-history-run={item.run}><div className="flex items-center justify-between gap-2"><span className="font-mono">Run {item.run} · {item.legs} legs</span><span className="font-mono text-muted-foreground">{item.analysisId.slice(0, 10)}</span></div><p className="mt-1 text-muted-foreground">{item.premiumLabel} {formatMoney(item.premium, item.currency)} · max profit {item.maxProfit} · max loss {item.maxLoss}</p></div>)}</div> : <p className="mt-3 text-sm text-muted-foreground">No successful analysis in this browser session.</p>}</Card></div></TabsContent>
-              </Tabs>
+            </Card></details>
+          </FocusPanel>
+          <FocusPanel view="evidence">
+            <div className="focus-lab-report space-y-5">{result ? <>
+              <div className="grid gap-4 lg:grid-cols-2"><Card className="p-5"><h3 className="font-semibold">Conventions & limits</h3><div className="mt-3 space-y-3 text-sm">{result.diagnostics.warnings.map((warning) => <Alert key={warning.code} className="border-amber-500/30 bg-amber-500/5"><AlertTriangle className="h-4 w-4 text-amber-500" /><AlertTitle>{warning.code.replace(/_/g, ' ')}</AlertTitle><AlertDescription>{warning.message}</AlertDescription></Alert>)}<div className="rounded-md border p-3 text-xs text-muted-foreground"><p>{result.conventions.premiumRule}</p><p className="mt-2">{result.conventions.marketDataStatus}</p><ul className="mt-2 list-disc space-y-1 pl-5">{result.conventions.limitations.map((limit) => <li key={limit}>{limit}</li>)}</ul></div></div></Card><Card className="p-5" data-payoff-history="true"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Successful session runs</h3><Button variant="ghost" size="sm" onClick={() => setHistory([])}><RotateCcw className="mr-2 h-4 w-4" /> Clear</Button></div>{history.length ? <div className="mt-3 space-y-2">{history.map((item) => <div key={`${item.run}-${item.analysisId}`} className="rounded-md border p-3 text-xs" data-payoff-history-run={item.run}><div className="flex items-center justify-between gap-2"><span className="font-mono">Run {item.run} · {item.legs} legs</span><span className="font-mono text-muted-foreground">{item.analysisId.slice(0, 10)}</span></div><p className="mt-1 text-muted-foreground">{item.premiumLabel} {formatMoney(item.premium, item.currency)} · max profit {item.maxProfit} · max loss {item.maxLoss}</p></div>)}</div> : <p className="mt-3 text-sm text-muted-foreground">No successful analysis in this browser session.</p>}</Card></div>
               <Card className="p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -469,9 +471,11 @@ const PayoffStrategyLab: React.FC<{initialPreset?: string}> = ({initialPreset}) 
                   </div>
                 </div>
               </Card>
-            </div>}
-          </div>
-        </div>
+            </> : <p className="focus-canvas__status">No explicit analysis yet. Preview results do not enter the successful-run history.</p>}
+            <ToolMethodology/>
+            </div>
+          </FocusPanel>
+        </FocusCanvas>
       </div>
     </ToolPageLayout>
   );

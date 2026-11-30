@@ -3,12 +3,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
-  FileCheck2,
   FileSpreadsheet,
   Loader2,
   Play,
   RotateCcw,
-  ShieldCheck,
   Upload,
 } from 'lucide-react';
 import {
@@ -34,8 +32,10 @@ import {
   TEACHING_CSV,
   buildObservationsCsv,
   buildRollingCsv,
+  parseRealizedVolatilityCsv,
 } from '@/lib/realizedVolatility.mjs';
-import ToolPageLayout from './ToolPageLayout';
+import ToolPageLayout, { ToolMethodology } from './ToolPageLayout';
+import { AssumptionSection, FocusCanvas, FocusPanel, type FocusView } from './FocusCanvas';
 
 type EstimatorKey = 'closeToClose' | 'parkinson' | 'garmanKlass' | 'rogersSatchell' | 'yangZhang';
 
@@ -157,14 +157,20 @@ const formatVariance = (value: number) => value === 0 ? '0' : value.toExponentia
 const formatReturn = (value: number | null) => value === null ? 'seed' : `${(value * 100).toFixed(3)}%`;
 
 const OBSERVATION_PAGE = 64;
+type OhlcRow = Pick<Observation, 'date' | 'open' | 'high' | 'low' | 'close'>
+  & Partial<Pick<Observation, 'closeToCloseReturn' | 'flags'>>;
+const TEACHING_FILENAME = 'tpl_realized_volatility_teaching_fixture.csv';
+const TEACHING_OBSERVATIONS: OhlcRow[] = parseRealizedVolatilityCsv(TEACHING_CSV);
 
-function OhlcFigure({ observations, sessions }: { observations: Observation[]; sessions: number }) {
+function OhlcFigure({ observations, sessions }: { observations: OhlcRow[]; sessions?: number }) {
   const [offset, setOffset] = useState(0);
   const [chosenDate, setChosenDate] = useState<string | null>(null);
   const last = observations.length - offset * OBSERVATION_PAGE;
   const first = Math.max(0, last - OBSERVATION_PAGE);
   const rows = observations.slice(first, last);
   const chosen = rows.find((row) => row.date === chosenDate) ?? rows.at(-1)!;
+  const preview = sessions === undefined;
+  const flags = chosen.flags ?? [];
   const lower = Math.min(...rows.map((row) => row.low));
   const upper = Math.max(...rows.map((row) => row.high));
   const tolerance = Math.max((upper - lower) * 0.07, lower * 0.001);
@@ -178,10 +184,10 @@ function OhlcFigure({ observations, sessions }: { observations: Observation[]; s
     ? value.toExponential(2)
     : Number(value.toPrecision(5)).toString();
   return (
-    <figure className="min-w-0 border-y py-5" data-realized-vol-ohlc="true">
+    <figure className="min-w-0 border-y py-5" data-realized-vol-ohlc={preview ? 'preview' : 'true'}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-xl font-semibold">Observed OHLC</h3>
+          <h3 className="text-xl font-semibold">{preview ? 'Teaching OHLC preview' : 'Observed OHLC'}</h3>
           <p className="mt-1 text-xs text-muted-foreground">Rows {first + 1}–{last} of {observations.length} · {rows[0].date} to {rows.at(-1)!.date}</p>
         </div>
         {observations.length > OBSERVATION_PAGE && <div className="flex flex-wrap gap-2">
@@ -189,7 +195,8 @@ function OhlcFigure({ observations, sessions }: { observations: Observation[]; s
           <Button size="sm" variant="outline" type="button" disabled={offset === 0} onClick={() => setOffset(offset - 1)}>Later observations</Button>
         </div>}
       </div>
-      <svg viewBox="0 0 686 286" className="mt-3 block w-full min-w-0" role="img" aria-label="Candlestick plot of observed open, high, low and close; flagged rows are marked above">
+      <svg viewBox="0 0 686 286" className="mt-3 block max-h-[390px] w-full min-w-0" role="img"
+        aria-label={preview ? 'Candlestick plot of the teaching file' : 'Candlestick plot of observed open, high, low and close; flagged rows are marked above'}>
         {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
           const value = low + (high - low) * fraction;
           return <g key={fraction}>
@@ -205,7 +212,7 @@ function OhlcFigure({ observations, sessions }: { observations: Observation[]; s
             <title>{row.date} · open {row.open} · high {row.high} · low {row.low} · close {row.close}</title>
             <path d={`M${x(index)} ${y(row.high)}V${y(row.low)}`} stroke={color} strokeWidth="1.5"/>
             <rect x={x(index) - width / 2} y={top} width={width} height={Math.max(1.3, Math.abs(y(row.open) - y(row.close)))} fill={color}/>
-            {row.flags.length > 0 && <circle cx={x(index)} cy="14" r="3" fill="#f3a965"/>}
+            {Boolean(row.flags?.length) && <circle cx={x(index)} cy="14" r="3" fill="#f3a965"/>}
           </g>;
         })}
         <g className="fill-muted-foreground font-mono" fontSize="16">
@@ -224,12 +231,13 @@ function OhlcFigure({ observations, sessions }: { observations: Observation[]; s
           <div className="flex gap-2" key={label}><dt className="text-muted-foreground">{label}</dt><dd>{price(value)}</dd></div>
         ))}
       </dl>
-      <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
+      {!preview && <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
         {chosen.closeToCloseReturn === null ? 'Seed row for the first return, with no own return.' : 'Retained in the estimate.'}
-        {chosen.flags.length > 0 && ` Quality flags: ${chosen.flags.join(', ')}.`}
-      </p>
+        {flags.length > 0 && ` Quality flags: ${flags.join(', ')}.`}
+      </p>}
       <figcaption className="mt-2 text-xs leading-relaxed text-muted-foreground">
-        {observations.length} accepted observations form {sessions} aligned returns. Amber dots mark quality flags; flagged observations stay in the analysis. The chart range is independent of the estimation window.
+        {preview ? 'Raw rows of the included fixture. Run the analysis to compute the estimates and quality flags.'
+          : `${observations.length} accepted observations form ${sessions} aligned returns. Amber dots mark quality flags; flagged observations stay in the analysis. The chart range is independent of the estimation window.`}
       </figcaption>
     </figure>
   );
@@ -275,7 +283,7 @@ const RealizedVolatilityLab: React.FC = () => {
   const workerRef = useRef<Worker | null>(null);
   const runCounterRef = useRef(0);
   const [csvText, setCsvText] = useState(TEACHING_CSV);
-  const [filename, setFilename] = useState('tpl_realized_volatility_teaching_fixture.csv');
+  const [filename, setFilename] = useState(TEACHING_FILENAME);
   const [sourceLabel, setSourceLabel] = useState('Deterministic teaching fixture');
   const [symbolLabel, setSymbolLabel] = useState('TEACHING-OHLC');
   const [priceBasis, setPriceBasis] = useState('unknown');
@@ -286,6 +294,7 @@ const RealizedVolatilityLab: React.FC = () => {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [workspaceView, setWorkspaceView] = useState<FocusView>('explore');
   const [activeTab, setActiveTab] = useState('estimates');
   const [visibleEstimatorKeys, setVisibleEstimatorKeys] = useState<EstimatorKey[]>([...ESTIMATOR_KEYS] as EstimatorKey[]);
 
@@ -305,7 +314,7 @@ const RealizedVolatilityLab: React.FC = () => {
 
   const useTeachingFixture = () => {
     setCsvText(TEACHING_CSV);
-    setFilename('tpl_realized_volatility_teaching_fixture.csv');
+    setFilename(TEACHING_FILENAME);
     setSourceLabel('Deterministic teaching fixture');
     setSymbolLabel('TEACHING-OHLC');
     setPriceBasis('unknown');
@@ -414,45 +423,16 @@ const RealizedVolatilityLab: React.FC = () => {
   };
 
   const visibleObservations = useMemo(() => result?.observations.slice(-100) ?? [], [result]);
+  const canPreviewTeaching = csvText === TEACHING_CSV && filename === TEACHING_FILENAME;
 
-  return (
-    <ToolPageLayout
-      title="Realized Volatility & Data Quality Lab"
-      metaDescription="Compute five realized-volatility estimators on a local OHLC CSV with strict quality diagnostics and reproducible exports."
-      headline="Realized Volatility & Data Quality Lab"
-      valueProp="Five estimators, one aligned sample, zero hidden data repair."
-      supportingText="Load a daily OHLC series, declare its adjustment and calendar conventions, then compare close-to-close, Parkinson, Garman-Klass, Rogers-Satchell and Yang-Zhang estimates. The file stays in your browser and every warning remains traceable to the retained observation."
-      trustSignals={[
-        `Deterministic engine v${REALIZED_VOLATILITY_VERSION}`,
-        'Local worker · no OHLC upload',
-        'SHA-256 provenance',
-        'JSON + 2 CSV evidence exports',
-      ]}
-      methodology={[
-        { label: 'Aligned sample', content: 'The first row seeds the prior close. Every estimator uses exactly the same subsequent sessions; changing estimator never changes the sample.' },
-        { label: 'Annualization', content: 'Daily variances remain decimal values. Displayed volatility is sqrt(A × daily variance), where A is the explicit integer convention selected by the user.' },
-        { label: 'Quality policy', content: 'Invalid schema, dates, prices and OHLC relationships stop the run. Gaps, jumps, outliers, flat bars and unknown adjustment basis remain included and are reported by date.' },
-        { label: 'Model limits', content: 'These are descriptive historical estimates, not forecasts or trading signals. No exchange holiday calendar, corporate-action repair, resampling or market-data provider is inferred.' },
-      ]}
-    >
-      <div data-realized-volatility-lab="true" className="space-y-6 min-w-0">
-        <div className="tool-workspace__columns">
-          <Card className="p-5 h-fit space-y-5 min-w-0">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">Input contract</p>
-                <h2 className="mt-1 text-lg font-semibold">Daily OHLC CSV</h2>
-              </div>
-              <Badge variant="outline">Starter</Badge>
-            </div>
-
-            <Alert className="border-emerald-500/30 bg-emerald-500/5">
-              <ShieldCheck className="h-4 w-4 text-emerald-500" />
-              <AlertTitle>Local processing only</AlertTitle>
-              <AlertDescription>Your prices are parsed and analyzed inside a dedicated browser worker. They are never sent to an API.</AlertDescription>
-            </Alert>
-
-            <input
+  const reviewDiagnostics = () => {
+    setActiveTab('diagnostics');
+    setWorkspaceView('analyze');
+  };
+  const inspector = <>
+    <AssumptionSection title="Daily OHLC CSV" summary={filename} defaultOpen>
+      <p className="text-xs text-muted-foreground">Local processing only. Your prices stay in this browser.</p>
+      <input
               ref={fileInputRef}
               type="file"
               accept=".csv,text/csv"
@@ -481,8 +461,9 @@ const RealizedVolatilityLab: React.FC = () => {
                 </div>
               </div>
             </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+    </AssumptionSection>
+    <AssumptionSection title="Estimation conventions" summary={rollingWindow + ' sessions · A=' + annualization} defaultOpen>
+      <div className="grid gap-3">
               <label className="space-y-1.5 text-sm">
                 <span className="text-xs font-medium text-muted-foreground">Source label</span>
                 <ToolInput value={sourceLabel} maxLength={200} onChange={(event) => updateConfiguration(() => setSourceLabel(event.target.value))} />
@@ -515,24 +496,40 @@ const RealizedVolatilityLab: React.FC = () => {
                 <span className="block text-[11px] text-muted-foreground">Sessions per rolling point; requires window + one seed row.</span>
               </label>
             </div>
-
-            <Button variant="finance" size="lg" className="w-full" onClick={analyze} disabled={busy || !csvText.trim()} data-realized-vol-run="true">
+    </AssumptionSection>
+  </>;
+  const runButton = <Button variant="finance" size="lg" className="min-h-[44px]" onClick={analyze} disabled={busy || !csvText.trim()} data-realized-vol-run="true">
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
               {busy ? 'Analyzing locally…' : 'Analyze & compare estimators'}
-            </Button>
-          </Card>
+            </Button>;
 
-          <div className="space-y-5 min-w-0">
-            {!result && !error && (
-              <Card className="p-8 min-h-[340px] grid place-items-center text-center border-dashed" data-realized-vol-empty="true">
-                <div className="max-w-lg">
-                  <FileCheck2 className="mx-auto h-9 w-9 text-primary" />
-                  <h2 className="mt-4 text-xl font-semibold">Evidence starts with declared data</h2>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Use the included deterministic fixture or upload your own OHLC file. The run stops on structural defects and never repairs observations silently.</p>
-                </div>
-              </Card>
-            )}
-
+  return (
+    <ToolPageLayout
+      focusCanvas
+      title="Realized Volatility & Data Quality Lab"
+      metaDescription="Compute five realized-volatility estimators on a local OHLC CSV with strict quality diagnostics and reproducible exports."
+      headline="Realized Volatility & Data Quality Lab"
+      valueProp="Five estimators, one aligned sample, zero hidden data repair."
+      supportingText="Load a daily OHLC series, declare its adjustment and calendar conventions, then compare close-to-close, Parkinson, Garman-Klass, Rogers-Satchell and Yang-Zhang estimates. The file stays in your browser and every warning remains traceable to the retained observation."
+      trustSignals={[
+        `Deterministic engine v${REALIZED_VOLATILITY_VERSION}`,
+        'Local worker · no OHLC upload',
+        'SHA-256 provenance',
+        'JSON + 2 CSV evidence exports',
+      ]}
+      methodology={[
+        { label: 'Aligned sample', content: 'The first row seeds the prior close. Every estimator uses exactly the same subsequent sessions; changing estimator never changes the sample.' },
+        { label: 'Annualization', content: 'Daily variances remain decimal values. Displayed volatility is sqrt(A × daily variance), where A is the explicit integer convention selected by the user.' },
+        { label: 'Quality policy', content: 'Invalid schema, dates, prices and OHLC relationships stop the run. Gaps, jumps, outliers, flat bars and unknown adjustment basis remain included and are reported by date.' },
+        { label: 'Model limits', content: 'These are descriptive historical estimates, not forecasts or trading signals. No exchange holiday calendar, corporate-action repair, resampling or market-data provider is inferred.' },
+      ]}
+    >
+      <div data-realized-volatility-lab="true">
+        <FocusCanvas title="Realized Volatility & Data Quality Lab" eyebrow="Tools / Volatility"
+          description="Compare the volatility measured by five estimators on one aligned OHLC sample."
+          inspector={inspector} inspectorLabel="Data & assumptions" headerActions={<><Badge variant="outline">Starter</Badge>{runButton}</>}
+          workspaceView={workspaceView} onWorkspaceViewChange={setWorkspaceView} wide>
+          <div data-realized-vol-results={result ? 'true' : undefined} className="min-w-0">
             {error && (
               <Alert variant="destructive" data-realized-vol-error="true">
                 <AlertTriangle className="h-4 w-4" />
@@ -540,11 +537,11 @@ const RealizedVolatilityLab: React.FC = () => {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
-
-            {result && (
-              <div data-realized-vol-results="true" className="tool-workspace__report space-y-5 min-w-0">
-                <Card className="p-5">
-                  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <FocusPanel view="explore">
+              {result ? <div className="space-y-5">
+                <p className="focus-canvas__status">{result.provenance.symbolLabel} · {result.dateRange.start} → {result.dateRange.end} · {result.sessionCount} aligned sessions</p>
+                <OhlcFigure key={result.analysisId} observations={result.observations} sessions={result.sessionCount} />
+                <div data-realized-vol-summary="true">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
@@ -552,7 +549,7 @@ const RealizedVolatilityLab: React.FC = () => {
                           size="sm"
                           variant="outline"
                           className={result.warnings.length ? 'h-7 bg-amber-500/15 text-amber-400 border-amber-500/30' : 'h-7 bg-emerald-500/15 text-emerald-400 border-emerald-500/30'}
-                          onClick={() => setActiveTab('diagnostics')}
+                          onClick={reviewDiagnostics}
                           data-open-realized-vol-diagnostics="true"
                         >
                           {result.warnings.length ? `WARN · ${result.warnings.length} · review` : 'PASS · review diagnostics'}
@@ -565,75 +562,10 @@ const RealizedVolatilityLab: React.FC = () => {
                       <p className="mt-1 text-xs text-muted-foreground">
                         {result.provenance.symbolLabel} · {result.dateRange.start} → {result.dateRange.end} · {result.config.priceBasis}
                       </p>
-                      <p className="mt-1 text-xs font-mono text-muted-foreground break-all">SHA-256 {result.source.sha256}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" onClick={() => downloadTextFile('realized_volatility_evidence.json', `${JSON.stringify(result, null, 2)}\n`, 'application/json')}>
-                        <Download className="mr-2 h-4 w-4" /> JSON evidence
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => downloadTextFile('realized_volatility_rolling.csv', buildRollingCsv(result), 'text/csv')}>
-                        <Download className="mr-2 h-4 w-4" /> Rolling CSV
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => downloadTextFile('realized_volatility_observations.csv', buildObservationsCsv(result), 'text/csv')}>
-                        <Download className="mr-2 h-4 w-4" /> Observations + flags CSV
-                      </Button>
-                    </div>
-                  </div>
-                  {headlineWarnings.length > 0 && (
-                    <div className="mt-4 grid gap-2 md:grid-cols-2" data-headline-realized-vol-warnings="true">
-                      {headlineWarnings.map((warning) => (
-                        <button key={warning.code} type="button" onClick={() => setActiveTab('diagnostics')} className="rounded-md border border-amber-500/25 bg-amber-500/5 p-3 text-left hover:border-amber-500/50">
-                          <span className="text-[11px] font-mono font-semibold text-amber-400">{warning.code}</span>
-                          <span className="mt-1 block text-xs text-muted-foreground">{warning.message}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </Card>
 
-                <OhlcFigure key={result.analysisId} observations={result.observations} sessions={result.sessionCount} />
-
-                <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-5" data-realized-vol-estimators="true">
-                  {(ESTIMATOR_KEYS as EstimatorKey[]).map((key) => {
-                    const estimator = result.estimators[key];
-                    return (
-                      <div key={key} className="min-w-0 border-b py-3" style={{ borderBottomColor: ESTIMATOR_COLORS[key] }} data-estimator={key}>
-                        <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{estimator.label}</p>
-                        <p className="mt-2 text-2xl font-mono font-semibold text-foreground">{formatPercent(estimator.annualizedVolatility)}</p>
-                        <p className="mt-1 text-[11px] font-mono text-muted-foreground">daily var {formatVariance(estimator.variance)}</p>
-                      </div>
-                    );
-                  })}
+                    </div>
                 </div>
-
-                <section className="border-y py-4" data-realized-vol-interpretation="true">
-                  <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                      <h3 className="font-semibold">Which estimator should I read?</h3>
-                      <p className="text-xs text-muted-foreground">Choose by data quality and use case, not by the most convenient number.</p>
-                    </div>
-                    <span className="text-[11px] text-muted-foreground">Δ vs Yang-Zhang = annualized-volatility difference in percentage points</span>
-                  </div>
-                  <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-5">
-                    {(ESTIMATOR_KEYS as EstimatorKey[]).map((key) => (
-                      <div key={key} className="min-w-0 border-l pl-3" style={{ borderLeftColor: ESTIMATOR_COLORS[key] }}>
-                        <p className="text-xs font-semibold">{result.estimators[key].label}</p>
-                        <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{ESTIMATOR_INTERPRETATION[key]}</p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0">
-                  <TabsList className="grid h-auto w-full grid-cols-2 lg:grid-cols-4">
-                    <TabsTrigger value="estimates">Estimates & rolling</TabsTrigger>
-                    <TabsTrigger value="observations">Observations</TabsTrigger>
-                    <TabsTrigger value="diagnostics">Diagnostics</TabsTrigger>
-                    <TabsTrigger value="history">Run history</TabsTrigger>
-                  </TabsList>
-
-                  <TabsContent value="estimates" className="space-y-5">
-                    <Card className="p-5 min-w-0">
+                <Card className="p-5 min-w-0">
                       <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                         <div>
                           <h3 className="font-semibold">Rolling annualized volatility</h3>
@@ -673,8 +605,62 @@ const RealizedVolatilityLab: React.FC = () => {
                         </ResponsiveContainer>
                       </div>
                     </Card>
+              </div> : !error && <>
+                {busy && <p className="focus-canvas__lead" role="status">Analyzing OHLC data in the local worker…</p>}
+                {canPreviewTeaching
+                  ? <OhlcFigure observations={TEACHING_OBSERVATIONS} />
+                  : !busy && <p className="focus-canvas__lead">Analyze the loaded daily OHLC file to compare observations and rolling estimates.</p>}
+              </>}
+            </FocusPanel>
+            <FocusPanel view="analyze">
+              {result ? <div className="space-y-5">
+                <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-5" data-realized-vol-estimators="true">
+                  {(ESTIMATOR_KEYS as EstimatorKey[]).map((key) => {
+                    const estimator = result.estimators[key];
+                    return (
+                      <div key={key} className="min-w-0 border-b py-3" style={{ borderBottomColor: ESTIMATOR_COLORS[key] }} data-estimator={key}>
+                        <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{estimator.label}</p>
+                        <p className="mt-2 text-2xl font-mono font-semibold text-foreground">{formatPercent(estimator.annualizedVolatility)}</p>
+                        <p className="mt-1 text-[11px] font-mono text-muted-foreground">daily var {formatVariance(estimator.variance)}</p>
+                      </div>
+                    );
+                  })}
+                </div>
 
-                    <Card className="p-5 min-w-0">
+                <section className="border-y py-4" data-realized-vol-interpretation="true">
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                      <h3 className="font-semibold">Which estimator should I read?</h3>
+                      <p className="text-xs text-muted-foreground">Choose by data quality and use case, not by the most convenient number.</p>
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">Δ vs Yang-Zhang = annualized-volatility difference in percentage points</span>
+                  </div>
+                  <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-5">
+                    {(ESTIMATOR_KEYS as EstimatorKey[]).map((key) => (
+                      <div key={key} className="min-w-0 border-l pl-3" style={{ borderLeftColor: ESTIMATOR_COLORS[key] }}>
+                        <p className="text-xs font-semibold">{result.estimators[key].label}</p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{ESTIMATOR_INTERPRETATION[key]}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+                {headlineWarnings.length > 0 && (
+                    <div className="mt-4 grid gap-2 md:grid-cols-2" data-headline-realized-vol-warnings="true">
+                      {headlineWarnings.map((warning) => (
+                        <button key={warning.code} type="button" onClick={reviewDiagnostics} className="rounded-md border border-amber-500/25 bg-amber-500/5 p-3 text-left hover:border-amber-500/50">
+                          <span className="text-[11px] font-mono font-semibold text-amber-400">{warning.code}</span>
+                          <span className="mt-1 block text-xs text-muted-foreground">{warning.message}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0">
+                  <TabsList className="h-auto w-full justify-start overflow-x-auto">
+                    <TabsTrigger value="estimates">Estimates</TabsTrigger>
+                    <TabsTrigger value="observations">Observations</TabsTrigger>
+                    <TabsTrigger value="diagnostics">Diagnostics</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="estimates"><Card className="p-5 min-w-0">
                       <h3 className="font-semibold">Estimator audit table</h3>
                       <p className="mt-1 text-[11px] text-muted-foreground lg:hidden">Swipe horizontally for annualized volatility and Δ; the estimator name stays pinned.</p>
                       <div className="mt-4 overflow-x-auto rounded-md border border-border">
@@ -689,11 +675,8 @@ const RealizedVolatilityLab: React.FC = () => {
                           </TableBody>
                         </Table>
                       </div>
-                    </Card>
-                  </TabsContent>
-
-                  <TabsContent value="observations">
-                    <Card className="p-5 min-w-0">
+                    </Card></TabsContent>
+                  <TabsContent value="observations"><Card className="p-5 min-w-0">
                       <div className="flex items-end justify-between gap-4">
                         <div><h3 className="font-semibold">Retained observations</h3><p className="text-xs text-muted-foreground">Showing the latest {visibleObservations.length}; the export contains all {result.observationCount} rows.</p></div>
                       </div>
@@ -703,11 +686,8 @@ const RealizedVolatilityLab: React.FC = () => {
                           <TableBody>{visibleObservations.map((item) => <TableRow key={item.date} data-observation-date={item.date}><TableCell className="sticky left-0 z-10 bg-card font-mono">{item.date}</TableCell><TableCell className="font-mono">{item.close}</TableCell><TableCell className="font-mono">{formatReturn(item.closeToCloseReturn)}</TableCell><TableCell className="font-mono">{formatReturn(item.overnightReturn)}</TableCell><TableCell className="font-mono">{formatReturn(item.openToCloseReturn)}</TableCell><TableCell>{item.flags.length ? <div className="flex flex-wrap gap-1">{item.flags.map((flag) => <Badge key={flag} variant="outline" className="text-[10px]">{flag}</Badge>)}</div> : <span className="text-muted-foreground">none</span>}</TableCell></TableRow>)}</TableBody>
                         </Table>
                       </div>
-                    </Card>
-                  </TabsContent>
-
-                  <TabsContent value="diagnostics">
-                    <Card className="p-5 space-y-5" data-realized-vol-diagnostics="true">
+                    </Card></TabsContent>
+                  <TabsContent value="diagnostics"><Card className="p-5 space-y-5" data-realized-vol-diagnostics="true">
                       <div className="flex items-start justify-between gap-4">
                         <div><h3 className="font-semibold">Data-quality diagnostics</h3><p className="text-xs text-muted-foreground">Warnings never remove the affected row. Structural defects stop before this panel exists.</p></div>
                         <Badge variant="outline">{result.warnings.length ? 'WARN' : 'PASS'}</Badge>
@@ -725,23 +705,37 @@ const RealizedVolatilityLab: React.FC = () => {
                       <div className="grid gap-3 md:grid-cols-2">
                         {result.limitations.map((limit) => <div key={limit} className="rounded-md border border-border bg-secondary/20 p-3 text-sm text-muted-foreground">{limit}</div>)}
                       </div>
-                    </Card>
-                  </TabsContent>
-
-                  <TabsContent value="history">
-                    <Card className="p-5 min-w-0">
+                    </Card></TabsContent>
+                </Tabs>
+              </div> : !error && <p className="focus-canvas__lead">Run an analysis to inspect the estimates and data-quality diagnostics.</p>}
+            </FocusPanel>
+            <FocusPanel view="evidence">
+              <div className="space-y-5">
+                {result && <section className="border-y py-5">
+                  <h2 className="font-semibold">Reproducible OHLC evidence</h2>
+                  <p className="mt-2 text-xs font-mono text-muted-foreground break-all">SHA-256 {result.source.sha256}</p>
+                  <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => downloadTextFile('realized_volatility_evidence.json', `${JSON.stringify(result, null, 2)}\n`, 'application/json')}>
+                        <Download className="mr-2 h-4 w-4" /> JSON evidence
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => downloadTextFile('realized_volatility_rolling.csv', buildRollingCsv(result), 'text/csv')}>
+                        <Download className="mr-2 h-4 w-4" /> Rolling CSV
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => downloadTextFile('realized_volatility_observations.csv', buildObservationsCsv(result), 'text/csv')}>
+                        <Download className="mr-2 h-4 w-4" /> Observations + flags CSV
+                      </Button></div>
+                </section>}
+                <Card className="p-5 min-w-0">
                       <h3 className="font-semibold">Successful runs in this browser session</h3>
                       <p className="mt-1 text-xs text-muted-foreground">No remote persistence. Failed or stale worker runs never create history.</p>
                       <div className="mt-4 overflow-x-auto rounded-md border border-border">
                         <Table className="min-w-[820px]"><TableHeader><TableRow><TableHead>Run</TableHead><TableHead>Series</TableHead><TableHead>Sessions</TableHead><TableHead>Window / A</TableHead><TableHead>Yang-Zhang</TableHead><TableHead>Warnings</TableHead><TableHead>SHA-256</TableHead></TableRow></TableHeader><TableBody>{history.map((item) => <TableRow key={item.id}><TableCell>#{item.id}</TableCell><TableCell>{item.symbol}</TableCell><TableCell>{item.sessions}</TableCell><TableCell>{item.window} / {item.annualization}</TableCell><TableCell className="font-mono">{formatPercent(item.yangZhang)}</TableCell><TableCell>{item.warnings}</TableCell><TableCell className="font-mono">{item.sha256.slice(0, 12)}…</TableCell></TableRow>)}</TableBody></Table>
                       </div>
                     </Card>
-                  </TabsContent>
-                </Tabs>
+                <ToolMethodology />
               </div>
-            )}
+            </FocusPanel>
           </div>
-        </div>
+        </FocusCanvas>
       </div>
     </ToolPageLayout>
   );

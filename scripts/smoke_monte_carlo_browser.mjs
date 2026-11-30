@@ -122,6 +122,14 @@ try {
     return route.fulfill({ status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' }, body: '{}' });
   });
 
+  const focusView = name => page.getByRole('tablist', { name: 'Instrument views', exact: true })
+    .getByRole('tab', { name, exact: true }).click();
+  const configure = async edit => {
+    await page.getByRole('button', { name: 'Simulation assumptions', exact: true }).click();
+    try { await edit(); }
+    finally { await page.getByRole('button', { name: 'Close assumptions', exact: true }).click(); }
+  };
+
   await step(3, 'Starter route and explicit contract', 'bearer-bound entitlement', async () => {
     await page.goto(`${baseUrl}/tools/mc`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Monte Carlo Pricing & Risk Lab', exact: true }).first().waitFor();
@@ -135,11 +143,13 @@ try {
   await step(4, 'Risk-neutral price and uncertainty', 'European call; Q; 10,000 antithetic paths', async () => {
     await page.getByRole('button', { name: 'Run reproducible simulation', exact: true }).click();
     await page.locator('[data-mc-results="true"]').waitFor({ timeout: 20_000 });
+    const summary = await page.getByRole('region', { name: 'Simulation estimate', exact: true }).innerText();
+    assert.match(summary, /measure Q/i);
+    assert.match(summary, /MC price \/ unit\s+USD 10\./i);
+    assert.match(summary, /Standard error\s+USD/i);
+    await focusView('Analyze');
     await page.getByRole('tab', { name: 'Uncertainty', exact: true }).click();
     const text = await page.locator('[data-mc-results="true"]').innerText();
-    assert.match(text, /Measure Q/);
-    assert.match(text, /MC price \/ unit\s+USD 10\./i);
-    assert.match(text, /Standard error\s+USD/i);
     assert.match(text, /BS benchmark inside CI/);
     assert.match(text.replaceAll(/\s/g, ''), /2[,.]?500[\s\S]*5[,.]?000[\s\S]*10[,.]?000/);
     assert.ok(workerRequests >= 1, 'worker asset was not requested');
@@ -147,10 +157,13 @@ try {
   }, 'exercise path-dependent pricing and variance reduction');
 
   await step(5, 'Asian pricing without fake benchmark', 'arithmetic Asian + terminal-spot control variate', async () => {
-    await page.getByLabel('MC payoff type').selectOption('arithmetic_asian');
-    await page.getByLabel('MC method').selectOption('control_variate');
+    await configure(async () => {
+      await page.getByLabel('MC payoff type').selectOption('arithmetic_asian');
+      await page.getByLabel('MC method').selectOption('control_variate');
+    });
     await page.getByRole('button', { name: 'Run reproducible simulation', exact: true }).click();
     await page.locator('[data-mc-results="true"]').waitFor({ timeout: 20_000 });
+    await focusView('Analyze');
     await page.getByRole('tab', { name: 'Uncertainty', exact: true }).click();
     const text = await page.locator('[data-mc-results="true"]').innerText();
     assert.match(text, /Not available for arithmetic Asian/);
@@ -160,18 +173,22 @@ try {
   }, 'switch to physical loss risk and verify signs');
 
   await step(6, 'Physical P risk and loss convention', 'one-month long position at 99% confidence', async () => {
+    await focusView('Experiment');
     await page.locator('[data-mc-mode-risk="true"]').click();
-    await page.getByLabel('MC horizon days').fill('30');
-    await page.getByLabel('MC volatility').fill('20');
-    await page.getByLabel('MC physical drift').fill('6');
-    await page.getByLabel('MC paths').fill('10000');
-    await page.getByLabel('MC method').selectOption('antithetic');
+    await configure(async () => {
+      await page.getByLabel('MC horizon days').fill('30');
+      await page.getByLabel('MC volatility').fill('20');
+      await page.getByLabel('MC physical drift').fill('6');
+      await page.getByLabel('MC paths').fill('10000');
+      await page.getByLabel('MC method').selectOption('antithetic');
+    });
     await page.getByRole('button', { name: 'Run reproducible simulation', exact: true }).click();
     await page.locator('[data-mc-results="true"]').waitFor({ timeout: 20_000 });
     const text = await page.locator('[data-mc-results="true"]').innerText();
-    assert.match(text, /Measure P/);
+    assert.match(text, /measure P/i);
     assert.match(text, /Loss VaR 99%\s+USD/i);
     assert.match(text, /Expected Shortfall\s+USD/i);
+    await focusView('Analyze');
     await page.getByRole('tab', { name: 'Uncertainty', exact: true }).click();
     assert.match(await page.locator('[data-mc-results="true"]').innerText(), /Loss = −P&L/);
     assert.match(await page.locator('[data-mc-risk-inputs="true"]').innerText(), /Underlying-position risk:[\s\S]*Strike and option payoff are not used in P mode/);
@@ -179,6 +196,7 @@ try {
   }, 'download and reconcile evidence');
 
   await step(7, 'Versioned same-run evidence', 'risk JSON + terminal/path CSV', async () => {
+    await focusView('Model & evidence');
     const [jsonDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'JSON evidence', exact: true }).click()]);
     const json = JSON.parse(await downloadText(jsonDownload));
     assert.equal(json.mode, 'risk_physical');
@@ -194,7 +212,7 @@ try {
   }, 'reject invalid N and clear stale results');
 
   await step(8, 'Fail-closed stale clearing', 'odd antithetic path count', async () => {
-    await page.getByLabel('MC paths').fill('9999');
+    await configure(() => page.getByLabel('MC paths').fill('9999'));
     assert.equal(await page.locator('[data-mc-results="true"]').count(), 0, 'input edit retained stale results');
     await page.getByRole('button', { name: 'Run reproducible simulation', exact: true }).click();
     await page.locator('[data-mc-error="true"]').waitFor();
@@ -204,7 +222,7 @@ try {
   }, 'verify mobile layout, chart and privacy');
 
   await step(9, 'Mobile layout and privacy gate', '390×844 valid P-risk run', async () => {
-    await page.getByLabel('MC paths').fill('2000');
+    await configure(() => page.getByLabel('MC paths').fill('2000'));
     await page.getByRole('button', { name: 'Run reproducible simulation', exact: true }).click();
     await page.locator('[data-mc-results="true"]').waitFor({ timeout: 20_000 });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -218,7 +236,7 @@ try {
     assert.ok(runButtonBox && runButtonBox.height >= 44, `mobile run CTA height is ${runButtonBox?.height ?? 'missing'}px`);
     assert.ok(runButtonBox.y >= 0 && runButtonBox.y + runButtonBox.height <= 844 - 56, 'mobile run CTA is obscured by a viewport edge or fixed dock');
     assert.equal(await page.locator('[data-mc-histogram="true"] svg').count() > 0, true);
-    await page.getByRole('tab', { name: 'Same-run paths', exact: true }).click();
+    await focusView('Experiment');
     await page.locator('[data-mc-path-chart="true"] svg').first().waitFor({ state: 'visible' });
     await page.screenshot({ path: path.join(shotsDirectory, 'monte-carlo-mobile.png'), fullPage: true });
     assert.equal(simulationPayloadLeaks.length, 0);

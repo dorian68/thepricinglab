@@ -225,11 +225,19 @@ try {
     return 'route unlocked by server entitlement; bearer observed; Helmet active';
   }, 'verify downloadable input contract');
 
+  const focusView = name => page.getByRole('tablist', { name: 'Instrument views', exact: true })
+    .getByRole('tab', { name, exact: true }).click();
+  const configure = async edit => {
+    await page.getByRole('button', { name: 'Data, model & objective', exact: true }).click();
+    try { return await edit(); }
+    finally { await page.getByRole('button', { name: 'Close assumptions', exact: true }).click(); }
+  };
+
   await step(2, 'Downloadable CSV schema', 'sample button', async () => {
-    const [download] = await Promise.all([
+    const [download] = await configure(() => Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Sample CSV', exact: true }).click(),
-    ]);
+    ]));
     assert.equal(download.suggestedFilename(), 'tpl-volatility-surface-example.csv');
     const csv = await downloadText(download);
     assert.match(csv, /maturity=years; impliedVol=decimal/);
@@ -239,12 +247,13 @@ try {
   }, 'run Black and audit the export');
 
   await step(3, 'Reference surface, Black fit and JSON export', '45-point reference surface', async () => {
-    await page.getByRole('button', { name: 'Reference surface', exact: true }).click();
+    await configure(() => page.getByRole('button', { name: 'Reference surface', exact: true }).click());
     await page.getByText('45 points', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Calibrate model', exact: true }).click();
     await page.getByRole('heading', { name: 'BLACK bounded solution', exact: true }).waitFor({ timeout: 20_000 });
     const resultText = await page.locator('[data-calibration-results="true"]').textContent();
     assert.match(resultText || '', /130\.36 vol bp/);
+    await focusView('Model & evidence');
     const downloadPromise = page.waitForEvent('download', { timeout: 30_000 }).catch(() => null);
     await page.getByRole('button', { name: 'Export JSON', exact: true }).click();
     await page.waitForTimeout(500);
@@ -262,19 +271,15 @@ try {
     return `Black=130.36 vol bp; export=${report.inputs.length} inputs; worker=yes`;
   }, 'compare SABR and Heston');
 
-  const chooseModel = async (name) => {
-    const trigger = page.getByRole('combobox').first();
+  const chooseField = (id, name, guidance) => configure(async () => {
+    const trigger = page.locator(id);
     await trigger.click();
     await page.getByRole('option', { name }).click();
     await trigger.getByText(name).waitFor({ timeout: 10_000 });
-  };
-
-  const chooseObjective = async (name) => {
-    const trigger = page.getByRole('combobox').nth(1);
-    await trigger.click();
-    await page.getByRole('option', { name }).click();
-    await trigger.getByText(name).waitFor({ timeout: 10_000 });
-  };
+    if (guidance) await page.getByText(guidance).waitFor();
+  });
+  const chooseModel = name => chooseField('#calibration-model', name);
+  const chooseObjective = (name, guidance) => chooseField('#calibration-objective', name, guidance);
 
   await step(4, 'SABR/Heston comparison and session history', 'same surface, volatility objective', async () => {
     await chooseModel(/SABR/);
@@ -287,13 +292,16 @@ try {
     await page.getByRole('heading', { name: 'HESTON bounded solution', exact: true }).waitFor({ timeout: 60_000 });
     assert.match((await page.locator('[data-calibration-results="true"]').textContent()) || '', /35\.41 vol bp/);
 
+    await focusView('Model & evidence');
     await page.getByRole('tab', { name: 'Diagnostics', exact: true }).click();
-    const diagnostics = page.locator('[role="tabpanel"][data-state="active"]');
+    const diagnostics = page.getByRole('tabpanel', { name: 'Diagnostics', exact: true });
     assert.match((await diagnostics.textContent()) || '', /Converged\s*Yes/);
     assert.match((await diagnostics.textContent()) || '', /Heston Feller margin/);
 
-    await page.getByRole('combobox').nth(2).click();
+    await focusView('Observe');
+    await page.locator('#calibration-maturity').click();
     await page.getByRole('option', { name: '1y', exact: true }).click();
+    await focusView('Analyze');
     await page.getByRole('tab', { name: 'Fit & residuals', exact: true }).click();
     await page.waitForTimeout(1_800);
     await page.mouse.move(5, 5);
@@ -302,8 +310,9 @@ try {
       path: path.join(shotsDirectory, 'model-calibration-heston.png'),
     });
 
+    await focusView('Model & evidence');
     await page.getByRole('tab', { name: 'Run history', exact: true }).click();
-    const historyPanel = page.locator('[role="tabpanel"][data-state="active"]');
+    const historyPanel = page.getByRole('tabpanel', { name: 'Run history', exact: true });
     assert.equal(await historyPanel.locator('tbody tr').count(), 3);
     const historyText = (await historyPanel.textContent()) || '';
     assert.match(historyText, /black/i);
@@ -313,8 +322,7 @@ try {
   }, 'exercise objective guidance and CSV failures');
 
   await step(5, 'Objective guidance and fail-closed CSV', 'price objective + invalid and valid local files', async () => {
-    await chooseObjective(/Normalized-price RMSE/);
-    await page.getByText(/Use normalized-price RMSE when monetary fit matters/).waitFor();
+    await chooseObjective(/Normalized-price RMSE/, /Use normalized-price RMSE when monetary fit matters/);
 
     const fileInput = page.locator('input[type="file"]');
     await fileInput.setInputFiles({
@@ -334,7 +342,8 @@ try {
       '100,1.0,0.205,100,2',
     ].join('\n');
     await fileInput.setInputFiles({ name: 'valid.csv', mimeType: 'text/csv', buffer: Buffer.from(validCsv) });
-    await page.getByText('CSV: valid.csv (5 points)', { exact: true }).waitFor();
+    await focusView('Observe');
+    await page.getByText(/^CSV: valid\.csv \(5 points\) ·/).waitFor();
     assert.equal(await page.getByText('Calibration input rejected', { exact: true }).count(), 0);
     return 'price guidance visible; invalid file rejected; valid 5-point CSV loaded';
   }, 'calibrate the uploaded surface and inspect mobile');
@@ -353,8 +362,9 @@ try {
       }));
       throw new Error(`${error instanceof Error ? error.message : String(error)}; state=${JSON.stringify(state)}`);
     }
+    await focusView('Model & evidence');
     await page.getByRole('tab', { name: 'Diagnostics', exact: true }).click();
-    const diagnosticsText = (await page.locator('[role="tabpanel"][data-state="active"]').textContent()) || '';
+    const diagnosticsText = (await page.getByRole('tabpanel', { name: 'Diagnostics', exact: true }).textContent()) || '';
     assert.match(diagnosticsText, /Points\s*5/);
 
     const [download] = await Promise.all([
@@ -366,6 +376,7 @@ try {
     assert.equal(report.dataSource.kind, 'csv');
 
     await page.setViewportSize({ width: 390, height: 844 });
+    await focusView('Analyze');
     await page.getByRole('tab', { name: 'Parameters', exact: true }).click();
     const width = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(width.document <= width.viewport + 2, `mobile horizontal overflow: document=${width.document}, viewport=${width.viewport}`);

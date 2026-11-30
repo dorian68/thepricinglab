@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React, { createContext, useContext } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ interface ToolPageLayoutProps {
   supportingText: string;
   /** Keep the first calculation within reach on small screens. */
   compactHeader?: boolean;
+  focusCanvas?: boolean;
   workspaceActions?: React.ReactNode;
   /** Trust signals shown below the supporting text */
   trustSignals?: string[];
@@ -46,6 +47,12 @@ interface ToolPageLayoutProps {
   children: React.ReactNode;
 }
 
+const MethodologyContext = createContext<React.ReactNode>(null);
+
+export function ToolMethodology() {
+  return useContext(MethodologyContext);
+}
+
 const ToolPageLayout: React.FC<ToolPageLayoutProps> = ({
   title,
   metaDescription,
@@ -53,6 +60,7 @@ const ToolPageLayout: React.FC<ToolPageLayoutProps> = ({
   valueProp,
   supportingText,
   compactHeader = false,
+  focusCanvas = false,
   workspaceActions,
   trustSignals,
   methodology,
@@ -62,6 +70,14 @@ const ToolPageLayout: React.FC<ToolPageLayoutProps> = ({
 }) => {
   const navigate = useSafeNavigate();
   const contract = useContext(ToolWorkspaceContext);
+  const toolMethodology = <section id="tool-methodology" className="tool-workspace__methodology" aria-label="Methodology">
+    <details>
+      <summary>Model assumptions &amp; evidence</summary>
+      <p className="mb-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">{supportingText}</p>
+    </details>
+    {contract}
+    {methodology?.length ? <MethodologySection items={methodology}/> : null}
+  </section>;
 
   return (
     <>
@@ -71,7 +87,9 @@ const ToolPageLayout: React.FC<ToolPageLayoutProps> = ({
         <link rel="canonical" href={`https://thepricinglibrary.com${window.location.pathname}`} />
       </Helmet>
 
-      {contract ? <div className="tool-workspace">
+      {focusCanvas ? <div className="tool-workspace" data-page-title={title} data-page-description={metaDescription}>
+        <MethodologyContext.Provider value={toolMethodology}>{children}</MethodologyContext.Provider>
+      </div> : contract ? <div className="tool-workspace">
         <header className="tool-workspace__header" data-page-title={title} data-page-description={metaDescription}>
           <nav className="tool-workspace__breadcrumb" aria-label="Tool breadcrumb">
             <Link to="/tools">Tools</Link> <span aria-hidden="true">/</span> <span aria-current="page">{title}</span>
@@ -86,14 +104,7 @@ const ToolPageLayout: React.FC<ToolPageLayoutProps> = ({
           {trustSignals?.length ? <p className="tool-workspace__caption mt-3">{trustSignals.join(' · ')}</p> : null}
         </header>
         <div className="py-3">{children}</div>
-        <section id="tool-methodology" className="tool-workspace__methodology" aria-label="Methodology">
-          <details>
-            <summary>Model assumptions &amp; evidence</summary>
-            <p className="mb-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">{supportingText}</p>
-          </details>
-          {contract}
-          {methodology?.length ? <MethodologySection items={methodology} /> : null}
-        </section>
+        {toolMethodology}
       </div> : <>
       <header data-page-title={title} data-page-description={metaDescription} className={`${compactHeader ? 'py-5 md:py-8' : 'py-10 md:py-14'} px-6 border-b border-border`}>
         <div className="max-w-5xl mx-auto">

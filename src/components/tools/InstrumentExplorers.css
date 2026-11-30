@@ -1,4 +1,13 @@
 .qe-instrument { padding-block: 4px 22px; border-bottom: 1px solid var(--line); min-width: 0; }
+.qe-instrument--embedded { padding-top: 20px; }
+.qe-instrument--embedded .qe-instrument__heading > p { color: var(--mute); font: 11px/1.7 var(--font-mono); }
+.qe-instrument--embedded .qe-tree__diagram svg { max-height: 330px; }
+.qe-instrument--embedded .qe-bond__timeline svg { max-height: 270px; }
+.focus-lab-presets { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.focus-lab-report .bg-card { border: 0; border-radius: 0; background: transparent; box-shadow: none; padding-inline: 0; }
+.focus-lab-empty { padding-block: 36px 70px; max-width: 65ch; }
+.focus-lab-empty h2 { font: italic 400 29px/1.25 Georgia, serif; }
+.focus-lab-empty p { margin-top: 12px; color: var(--text-2); font-size: 13px; line-height: 1.8; }
 .qe-instrument__heading { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 18px; }
 .qe-instrument__heading > div > p { margin-bottom: 9px; color: var(--mute); font: 10px/1.5 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
 .qe-instrument .qe-instrument__heading h2 { font: 600 clamp(24px, 2.8vw, 35px)/1.15 var(--font-sans); letter-spacing: -.035em; }

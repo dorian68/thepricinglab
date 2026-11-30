@@ -71,6 +71,49 @@ const screenshotResults = async (page, fileName) => {
   finally { await style.evaluate((element) => element.remove()); }
 };
 
+const RUN_SELECTOR = '[data-payoff-run="true"]';
+const RESULTS_SELECTOR = '[data-payoff-results="true"]';
+const ERROR_SELECTOR = '[data-payoff-error="true"]';
+const CONSTRUCT_LABEL = 'Construct';
+
+const workspaceView = async (page, name) => {
+  const toggle = page.getByRole('button', { name: 'Contract & assumptions', exact: true });
+  if (await toggle.getAttribute('aria-expanded') === 'true') await page.getByRole('button', { name: 'Close assumptions', exact: true }).click();
+  await page.getByRole('tab', { name, exact: true }).click();
+};
+const openAssumptions = async page => {
+  const toggle = page.getByRole('button', { name: 'Contract & assumptions', exact: true });
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+};
+const expandAssumptions = async page => {
+  await openAssumptions(page);
+  for (const section of await page.locator('.focus-canvas__assumption-section').all()) {
+    if (!(await section.getAttribute('open') !== null)) await section.locator(':scope > summary').click();
+  }
+};
+const runAnalysis = async page => {
+  await openAssumptions(page);
+  await page.locator(RUN_SELECTOR).click();
+  await page.waitForFunction(({ result, error }) => document.querySelector(result) || document.querySelector(error), { result: RESULTS_SELECTOR, error: ERROR_SELECTOR });
+  if (await page.locator(ERROR_SELECTOR).count()) return;
+  await workspaceView(page, 'Analyze');
+};
+const selectAnalysisTab = async (page, name) => { await workspaceView(page, 'Analyze'); await page.getByRole('tab', { name, exact: true }).click(); };
+const exportFromEvidence = async (page, name) => { await workspaceView(page, 'Model & evidence'); await page.getByRole('button', { name, exact: true }).click(); };
+const choosePreset = async (page, name) => { await workspaceView(page, CONSTRUCT_LABEL); await page.getByRole('button', { name, exact: true }).click(); };
+const fillAssumption = async (page, name, value) => {
+  await openAssumptions(page);
+  const field = page.getByLabel(name, { exact: true });
+  const details = field.locator('xpath=ancestor::details').first();
+  if (await details.count() && await details.getAttribute('open') === null) await details.locator(':scope > summary').click();
+  await field.fill(value);
+};
+const showLegTable = async page => {
+  await workspaceView(page, 'Analyze');
+  const details = page.locator('.focus-lab-table-editor');
+  if (await details.getAttribute('open') === null) await details.locator(':scope > summary').click();
+};
+
 let server;
 let browser;
 let serverOutput = '';
@@ -131,7 +174,7 @@ try {
 
   await step(3, 'Starter route and visible contract', 'bearer-bound entitlement', async () => {
     await page.goto(`${baseUrl}/tools/payoff`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: 'Option Strategy & Terminal P&L Lab', exact: true }).first().waitFor();
+    await page.getByRole('heading', { name: 'Payoff Studio.', exact: true }).first().waitFor(); assert.equal(await page.locator('[data-page-title="Option Strategy & Terminal P&L Lab"]').count(), 1); await expandAssumptions(page);
     assert.equal(bearerObserved, true);
     assert.equal(await page.locator('[data-payoff-strategy-lab="true"]').count(), 1);
     assert.equal(await page.getByRole('button', { name: /Save strategy/i }).count(), 0);
@@ -140,13 +183,15 @@ try {
   }, 'run default model-premium spread');
 
   await step(4, 'Default spread and signed Greeks', 'model-premium bull call spread ×100', async () => {
-    await page.getByRole('button', { name: 'Analyze exact strategy', exact: true }).click();
+    await runAnalysis(page);
     await page.locator('[data-payoff-results="true"]').waitFor();
     const text = await page.locator('[data-payoff-results="true"]').innerText();
     assert.match(text, /Maximum profit\s+USD/i);
     assert.match(text, /Maximum loss\s+USD/i);
-    assert.match(text, /SHA-256 [a-f0-9]{64}/);
-    await page.getByRole('tab', { name: 'Greeks', exact: true }).click();
+    await workspaceView(page, 'Model & evidence');
+    assert.match(await page.locator('body').innerText(), /SHA-256 [a-f0-9]{64}/);
+    await workspaceView(page, 'Analyze');
+    await selectAnalysisTab(page, 'Greeks');
     const shortRow = page.getByText('Per-leg valuation audit', { exact: true }).locator('..').getByRole('row').filter({ hasText: /short 1× call/ });
     assert.match(await shortRow.locator('td').nth(4).innerText(), /^-/, 'short gamma is not negative');
     assert.match(await shortRow.locator('td').nth(5).innerText(), /^-/, 'short vega is not negative');
@@ -154,17 +199,18 @@ try {
   }, 'prove naked short-call unlimited loss');
 
   await step(5, 'Unlimited risk and off-window roots', 'naked short then long K=200 premium=5 multiplier=1', async () => {
-    await page.getByRole('button', { name: 'Naked short call', exact: true }).click();
-    await page.getByRole('button', { name: 'Analyze exact strategy', exact: true }).click();
+    await choosePreset(page, 'Naked short call');
+    await runAnalysis(page);
     await page.locator('[data-payoff-results="true"]').waitFor();
     assert.match(await page.locator('[data-payoff-results="true"]').innerText(), /Maximum loss\s+Unlimited/i);
+    await showLegTable(page);
     const row = page.locator('[data-payoff-leg-table="true"] tbody tr').first();
     await row.locator('select').nth(0).selectOption('long');
     await row.locator('input').nth(0).fill('200');
     await row.locator('select').nth(2).selectOption('manual');
     await row.locator('input').nth(2).fill('5');
-    await page.getByLabel('Contract multiplier').fill('1');
-    await page.getByRole('button', { name: 'Analyze exact strategy', exact: true }).click();
+    await fillAssumption(page, 'Contract multiplier', '1');
+    await runAnalysis(page);
     await page.locator('[data-payoff-results="true"]').waitFor();
     const longText = await page.locator('[data-payoff-results="true"]').innerText();
     assert.match(longText, /Maximum profit\s+Unlimited/i);
@@ -175,30 +221,32 @@ try {
   }, 'test bounded long put and evidence downloads');
 
   await step(6, 'Put boundary and real exports', 'long put K=200 premium=5', async () => {
+    await showLegTable(page);
     const row = page.locator('[data-payoff-leg-table="true"] tbody tr').first();
     await row.locator('select').nth(1).selectOption('put');
-    await page.getByRole('button', { name: 'Analyze exact strategy', exact: true }).click();
+    await runAnalysis(page);
     await page.locator('[data-payoff-results="true"]').waitFor();
     const text = await page.locator('[data-payoff-results="true"]').innerText();
     assert.match(text, /Maximum profit\s+USD 195\.00/i);
     assert.match(text, /Maximum loss\s+USD 5\.00/i);
     assert.match(text, /Breakevens\s+195\.000/i);
-    const [jsonDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'JSON evidence', exact: true }).click()]);
+    const [jsonDownload] = await Promise.all([page.waitForEvent('download'), exportFromEvidence(page, 'JSON evidence')]);
     const json = JSON.parse(await downloadText(jsonDownload));
     assert.equal(json.bounds.maxProfit.amount, 195);
     assert.deepEqual(json.breakevens, [195]);
-    const [curveDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Curve CSV', exact: true }).click()]);
+    const [curveDownload] = await Promise.all([page.waitForEvent('download'), exportFromEvidence(page, 'Curve CSV')]);
     assert.match(await downloadText(curveDownload), /^schemaVersion,engineVersion,analysisId,terminalSpot,grossPayoff,terminalPnl/);
-    const [scenarioDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Scenarios CSV', exact: true }).click()]);
+    const [scenarioDownload] = await Promise.all([page.waitForEvent('download'), exportFromEvidence(page, 'Scenarios CSV')]);
     assert.match(await downloadText(scenarioDownload), /^schemaVersion,engineVersion,analysisId,terminalSpot,grossPayoff,terminalPnl,legContributions/);
     return 'S_T=0 bound yields max profit USD 195; JSON and two CSV exports validated';
   }, 'reject invalid quantity and clear stale results');
 
   await step(7, 'Fail-closed stale clearing', 'fractional contract quantity', async () => {
+    await showLegTable(page);
     const row = page.locator('[data-payoff-leg-table="true"] tbody tr').first();
     await row.locator('input').nth(1).fill('1.5');
     assert.equal(await page.locator('[data-payoff-results="true"]').count(), 0, 'input edit retained stale result');
-    await page.getByRole('button', { name: 'Analyze exact strategy', exact: true }).click();
+    await runAnalysis(page);
     await page.locator('[data-payoff-error="true"]').waitFor();
     assert.match(await page.locator('[data-payoff-error="true"]').innerText(), /positive safe integer/);
     assert.equal(await page.locator('[data-payoff-results="true"]').count(), 0);
@@ -206,17 +254,18 @@ try {
   }, 'verify mobile layout and privacy');
 
   await step(8, 'History currency and monotone runs', 'ten successful runs across USD/EUR/GBP with an eight-row cap', async () => {
+    await showLegTable(page);
     const row = page.locator('[data-payoff-leg-table="true"] tbody tr').first();
     await row.locator('input').nth(1).fill('1');
-    await page.getByLabel('Currency').fill('EUR');
-    await page.getByRole('button', { name: 'Analyze exact strategy', exact: true }).click();
+    await fillAssumption(page, 'Currency', 'EUR');
+    await runAnalysis(page);
     await page.locator('[data-payoff-results="true"]').waitFor();
-    await page.getByLabel('Currency').fill('GBP');
+    await fillAssumption(page, 'Currency', 'GBP');
     for (let run = 0; run < 5; run += 1) {
-      await page.getByRole('button', { name: 'Analyze exact strategy', exact: true }).click();
+      await runAnalysis(page);
       await page.locator('[data-payoff-results="true"]').waitFor();
     }
-    await page.getByRole('tab', { name: 'Audit & history', exact: true }).click();
+    await workspaceView(page, 'Model & evidence');
     const history = page.locator('[data-payoff-history="true"]');
     const historyText = await history.innerText();
     assert.equal(await history.locator('[data-payoff-history-run]').count(), 8, 'history cap is not eight successful runs');
@@ -242,9 +291,10 @@ try {
       console.log('[MOBILE OVERFLOW]', JSON.stringify(offenders));
     }
     assert.deepEqual(dimensions, { viewport: 390, document: 390 });
+    await showLegTable(page);
     const sticky = await page.locator('[data-payoff-leg-table="true"] tbody td').first().evaluate((element) => getComputedStyle(element).position);
     assert.equal(sticky, 'sticky');
-    await page.getByRole('tab', { name: 'P&L profile', exact: true }).click();
+    await selectAnalysisTab(page, 'P&L profile');
     await page.locator('[data-payoff-chart="true"] svg').first().waitFor({ state: 'visible' });
     await screenshotResults(page, 'payoff-strategy-mobile.png');
     assert.equal(pricingPayloadLeaks.length, 0);

@@ -230,6 +230,14 @@ try {
     return route.fulfill({ status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify({ detail: 'not part of realized-volatility smoke' }) });
   });
 
+  const focusView = name => page.getByRole('tablist', { name: 'Instrument views', exact: true })
+    .getByRole('tab', { name, exact: true }).click();
+  const configure = async edit => {
+    await page.getByRole('button', { name: 'Data & assumptions', exact: true }).click();
+    try { await edit(); }
+    finally { await page.getByRole('button', { name: 'Close assumptions', exact: true }).click(); }
+  };
+
   await step(3, 'Starter entitlement and active route', 'session without plan metadata plus HTTP Starter entitlement', async () => {
     await page.goto(`${baseUrl}/tools/iv-calc`, { waitUntil: 'networkidle', timeout: 60_000 });
     await page.getByRole('heading', { name: 'Realized Volatility & Data Quality Lab', exact: true }).first().waitFor({ timeout: 60_000 });
@@ -241,10 +249,13 @@ try {
   }, 'verify sample and local worker');
 
   await step(4, 'Teaching fixture and five estimators', 'downloaded 12-row sample at A=252, window=5', async () => {
-    const [sampleDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Sample', exact: true }).click(),
-    ]);
+    let sampleDownload;
+    await configure(async () => {
+      [sampleDownload] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Sample', exact: true }).click(),
+      ]);
+    });
     assert.equal(sampleDownload.suggestedFilename(), 'tpl_realized_volatility_teaching_fixture.csv');
     const sample = await downloadText(sampleDownload);
     assert.equal(sample.split(/\r?\n/).filter(Boolean).length, 13);
@@ -255,12 +266,12 @@ try {
       closeToClose: '15.74%', parkinson: '17.15%', garmanKlass: '18.39%', rogersSatchell: '18.06%', yangZhang: '17.75%',
     };
     for (const [key, value] of Object.entries(expected)) assert.match((await page.locator(`[data-estimator="${key}"]`).textContent()) || '', new RegExp(value.replace('.', '\\.')));
-    const resultHeader = (await page.locator('[data-realized-vol-results="true"] > div').first().textContent()) || '';
+    const resultHeader = (await page.locator('[data-realized-vol-summary="true"]').textContent()) || '';
     for (const expectedText of ['TEACHING-OHLC', '2024-01-02', '2024-01-17', 'unknown', 'window=5']) assert.match(resultHeader, new RegExp(expectedText));
-    assert.equal(await page.locator('[data-headline-realized-vol-warnings="true"] button').count(), 2, 'two headline quality warnings must be visible immediately');
     await page.locator('[data-open-realized-vol-diagnostics="true"]').click();
     await page.locator('[data-realized-vol-diagnostics="true"]').waitFor();
-    await page.getByRole('tab', { name: 'Estimates & rolling', exact: true }).click();
+    assert.equal(await page.locator('[data-headline-realized-vol-warnings="true"] button:visible').count(), 2, 'two headline quality warnings must remain visible in Analyze');
+    await page.getByRole('tab', { name: 'Estimates', exact: true }).click();
     assert.equal(await page.locator('[data-realized-vol-interpretation="true"]').count(), 1, 'estimator interpretation aid is missing');
     assert.ok(workerRequests >= 1, 'dedicated analysis worker was not requested');
     assert.deepEqual(ohlcNetworkLeaks, [], 'OHLC payload escaped through a network request');
@@ -269,6 +280,7 @@ try {
   }, 'audit evidence downloads');
 
   await step(5, 'Versioned evidence exports', 'JSON plus rolling and observation CSV', async () => {
+    await focusView('Model & evidence');
     const [jsonDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'JSON evidence', exact: true }).click()]);
     const evidence = JSON.parse(await downloadText(jsonDownload));
     assert.equal(evidence.schema, 'tpl.realized-volatility-analysis.v1');
@@ -293,15 +305,17 @@ try {
 
   await step(6, 'Configuration coherence and fail-closed CSV', 'A=365 then malformed upload', async () => {
     const annualizationInput = page.getByLabel('Annualization sessions');
-    await annualizationInput.fill('365');
+    await configure(() => annualizationInput.fill('365'));
     assert.equal(await page.locator('[data-realized-vol-results="true"]').count(), 0, 'configuration edit left stale results visible');
     await page.getByRole('button', { name: 'Analyze & compare estimators', exact: true }).click();
     await page.locator('[data-realized-vol-results="true"]').waitFor();
     assert.match((await page.locator('[data-estimator="yangZhang"]').textContent()) || '', /21\.36%/);
 
     const invalidCsv = `date,open,low,close\n2024-01-02,100,99,100\n2024-01-03,101,100,101\n2024-01-04,102,101,102\n2024-01-05,103,102,103\n2024-01-08,104,103,104\n2024-01-09,105,104,105\n`;
-    await page.locator('[data-realized-vol-file-input="true"]').setInputFiles({ name: 'invalid.csv', mimeType: 'text/csv', buffer: Buffer.from(invalidCsv) });
-    await page.getByText('invalid.csv', { exact: true }).waitFor();
+    await configure(async () => {
+      await page.locator('[data-realized-vol-file-input="true"]').setInputFiles({ name: 'invalid.csv', mimeType: 'text/csv', buffer: Buffer.from(invalidCsv) });
+      await page.locator('[data-realized-vol-source="true"]').getByText('invalid.csv', { exact: true }).waitFor();
+    });
     assert.equal(await page.locator('[data-realized-vol-results="true"]').count(), 0, 'new CSV left stale results visible');
     await page.getByRole('button', { name: 'Analyze & compare estimators', exact: true }).click();
     await page.locator('[data-realized-vol-error="true"]').waitFor();
@@ -312,27 +326,31 @@ try {
 
   await step(7, 'Warning preservation and actual history', 'large move, gap, flat/repeated bars', async () => {
     const qualityCsv = `date,open,high,low,close\n2024-01-02,100,101,99,100\n2024-01-03,100,101,99,100\n2024-01-08,130,130,130,130\n2024-01-09,130,131,129,130\n2024-01-10,130,131,129,130\n2024-01-11,130,131,129,130\n`;
-    await page.locator('[data-realized-vol-file-input="true"]').setInputFiles({ name: 'quality-warning.csv', mimeType: 'text/csv', buffer: Buffer.from(qualityCsv) });
-    await page.getByText('quality-warning.csv', { exact: true }).waitFor();
-    await page.getByLabel('Annualization sessions').fill('252');
+    await configure(async () => {
+      await page.locator('[data-realized-vol-file-input="true"]').setInputFiles({ name: 'quality-warning.csv', mimeType: 'text/csv', buffer: Buffer.from(qualityCsv) });
+      await page.locator('[data-realized-vol-source="true"]').getByText('quality-warning.csv', { exact: true }).waitFor();
+      await page.getByLabel('Annualization sessions').fill('252');
+    });
     await page.getByRole('button', { name: 'Analyze & compare estimators', exact: true }).click();
     await page.locator('[data-realized-vol-results="true"]').waitFor();
+    await focusView('Analyze');
     await page.getByRole('tab', { name: 'Diagnostics', exact: true }).click();
     const diagnostics = (await page.locator('[data-realized-vol-diagnostics="true"]').textContent()) || '';
     for (const code of ['POSSIBLE_MISSING_SESSION', 'LARGE_CLOSE_JUMP', 'FLAT_BAR', 'REPEATED_CLOSE', 'RETURN_OUTLIERS']) assert.match(diagnostics, new RegExp(code));
-    await page.getByRole('tab', { name: 'Run history', exact: true }).click();
-    const historyRows = page.locator('[role="tabpanel"][data-state="active"] tbody tr');
+    await focusView('Model & evidence');
+    const evidencePanel = page.getByRole('tabpanel', { name: 'Model & evidence', exact: true });
+    const historyRows = evidencePanel.locator('tbody tr');
     assert.equal(await historyRows.count(), 3, 'history must contain successful A=252/A=365/warning runs only');
-    assert.match((await page.locator('[role="tabpanel"][data-state="active"]').textContent()) || '', /No remote persistence/i);
+    assert.match((await evidencePanel.textContent()) || '', /No remote persistence/i);
     return 'warning rows retained and dated; invalid run excluded; history=3 actual successes';
   }, 'verify deterministic mobile rendering');
 
   await step(8, 'Mobile layout and rendered series', '390x844 production viewport', async () => {
-    await page.getByRole('button', { name: 'Restore teaching fixture', exact: true }).click();
+    await configure(() => page.getByRole('button', { name: 'Restore teaching fixture', exact: true }).click());
     await page.getByRole('button', { name: 'Analyze & compare estimators', exact: true }).click();
     await page.locator('[data-realized-vol-results="true"]').waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('tab', { name: 'Estimates & rolling', exact: true }).click();
+    await focusView('Explore');
     const width = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(width.document <= width.viewport + 2, `mobile horizontal overflow: ${width.document}/${width.viewport}`);
     const paths = page.locator('[data-realized-vol-chart="true"] .recharts-line-curve');
@@ -347,13 +365,15 @@ try {
     assert.equal(await paths.count(), 4, 'curve visibility control did not hide one estimator');
     await curveControls.getByRole('button', { name: 'Parkinson', exact: true }).click();
     assert.equal(await paths.count(), 5, 'curve visibility control did not restore the estimator');
+    await focusView('Analyze');
+    await page.getByRole('tab', { name: 'Estimates', exact: true }).click();
     assert.equal(await page.locator('[data-sticky-estimator="true"]').first().evaluate((cell) => getComputedStyle(cell).position), 'sticky');
     await page.getByRole('tab', { name: 'Observations', exact: true }).click();
     assert.equal(await page.locator('[data-observation-date] td').first().evaluate((cell) => getComputedStyle(cell).position), 'sticky');
     const assistantBox = await page.locator('.agui-fab').boundingBox();
     const menuBox = await page.getByRole('button', { name: 'Open menu', exact: true }).boundingBox();
     assert.ok(assistantBox && menuBox && menuBox.x + menuBox.width + 4 <= assistantBox.x, 'assistant/menu overlap returned');
-    await page.getByRole('tab', { name: 'Estimates & rolling', exact: true }).click();
+    await focusView('Explore');
     await screenshotResultsWithoutStickyChrome(page, 'realized-volatility-mobile.png');
     return `document=${width.document}/${width.viewport}; five SVG series; sticky observations; assistant safe`;
   }, 'final browser error and privacy gate');

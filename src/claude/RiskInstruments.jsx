@@ -1,5 +1,6 @@
 import React, { useId, useMemo, useState } from 'react';
 import { attributeOptionPnl, hedgeLedger, simulateHedgePath } from '../lib/riskInstruments.mjs';
+import { AssumptionSection, FocusCanvas, FocusPanel } from '../components/tools/FocusCanvas';
 import PortfolioGreeks from './PortfolioGreeks';
 import './riskInstruments.css';
 
@@ -78,13 +79,12 @@ function Evidence({ label, data, name, engine, id, stale }) {
   </details>;
 }
 
-function RunAction({ execution, stale, children }) {
+function RunAction({ execution, stale, run, children }) {
   return <div className="risk-lab-run">
-    <button className="btn btn-primary" type="submit" disabled={execution.status === 'running'}>
+    <button className="btn btn-primary" type="button" onClick={run} disabled={execution.status === 'running'}>
       {execution.status === 'running' ? 'Calculating…' : children}</button>
     {execution.error && <p role="alert">{execution.error}</p>}
     {stale && <p role="status">Inputs changed. Run again to update the result.</p>}
-    {execution.result && <a className="risk-lab-result-link" href="#risk-lab-result">View results ↑</a>}
   </div>;
 }
 
@@ -119,7 +119,12 @@ function HedgeFigure({ rows, cursor, setCursor, deltaScale }) {
   const active = rows[cursor];
   return <figure className="risk-lab-figure">
     <figcaption id={titleId}><strong>Underlying path &amp; net delta</strong><span>Hypothetical GBM under P</span></figcaption>
-    <svg viewBox="0 0 760 346" role="img" aria-labelledby={titleId} className="risk-lab-path">
+    <svg viewBox="0 0 760 346" role="img" aria-labelledby={titleId} className="risk-lab-path"
+      onClick={event => {
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const relative = ((event.clientX - bounds.left) * 760 / bounds.width - left) / (right - left);
+        if (relative >= 0 && relative <= 1) setCursor(Math.round(relative * (rows.length - 1)));
+      }}>
       <defs><linearGradient id={fillId} x2="0" y2="100%"><stop stopColor="#ff3654" stopOpacity=".23"/><stop offset="1" stopColor="#ff3654" stopOpacity=".025"/></linearGradient></defs>
       {[0, 1, 2, 3].map(index => {
         const mark = low - padding + (high - low + 2 * padding) * index / 3;
@@ -145,7 +150,7 @@ function HedgeFigure({ rows, cursor, setCursor, deltaScale }) {
   </figure>;
 }
 
-function HedgeSimulator() {
+function HedgeSimulator({ methodology, ...canvas }) {
   const [values, setValues] = useState({ ...OPTION, seed: '4821', drift: '5', fees: '2' });
   const [execution, execute] = useRun();
   const [schedule, setSchedule] = useState('daily');
@@ -159,8 +164,7 @@ function HedgeSimulator() {
   const active = ledgers?.[schedule].rows[cursor];
   const stale = snapshot && snapshot.values !== values;
   const set = (key, value) => setValues(previous => ({ ...previous, [key]: value }));
-  async function run(event) {
-    event.preventDefault();
+  async function run() {
     setCursor(0);
     setManualSteps([]);
     await execute(async () => {
@@ -172,16 +176,36 @@ function HedgeSimulator() {
       return { values, option, position, path, costBps };
     });
   }
-  return <div className="risk-lab-grid">
+  const assumptions = <fieldset className="risk-focus__inputs" disabled={execution.status === 'running'}>
+    <legend className="sr-only">Position and path inputs</legend>
+    <AssumptionSection title="Option position" summary={values.side + ' ' + values.quantity + ' × ' + values.multiplier} defaultOpen>
+      <Fields fields={OPTION_FIELDS} values={values} set={set}/>
+    </AssumptionSection>
+    <AssumptionSection title="Path & execution" summary={'seed ' + values.seed + ' · ' + values.fees + ' bp'} defaultOpen>
+      <Fields fields={HEDGE_FIELDS} values={values} set={set}/>
+    </AssumptionSection>
+  </fieldset>;
+  const runControl = <RunAction execution={execution} stale={stale} run={run}>Simulate shared path</RunAction>;
+  return <FocusCanvas {...canvas} views={{explore:'Experiment'}} inspector={assumptions} inspectorLabel="Position & path">
+    <FocusPanel view="explore">
     <section className="risk-lab-stage" id="risk-lab-result" aria-label="Hedge results">
       {active ? <>
-        <Metric label="P&L at selected observation" value={active.pnl} stale={stale}/>
+        <div className="risk-focus__stage-heading"><Metric label="P&L at selected observation" value={active.pnl} stale={stale}/>{runControl}</div>
         <HedgeFigure rows={ledgers[schedule].rows} cursor={cursor} setCursor={setCursor} deltaScale={deltaScale}/>
         <Choices choices={SCHEDULES} label="Hedge schedule" selected={schedule} select={setSchedule}/>
         {schedule === 'manual' && <button className="risk-lab-secondary" type="button"
           disabled={cursor === ledgers.manual.rows.length - 1} aria-pressed={manualSteps.includes(cursor)}
           onClick={() => setManualSteps(previous => previous.includes(cursor) ? previous.filter(step => step !== cursor) : [...previous, cursor].sort((a, b) => a - b))}>
           {manualSteps.includes(cursor) ? 'Remove this hedge trade' : 'Rebalance at this observation'}</button>}
+        <p className="focus-canvas__lead">Select an observation on the path or with the slider. In Manual, place or remove a hedge at that observation.</p>
+      </> : <div className="risk-lab-empty"><h2>Follow the hedge between trades.</h2><p>Simulate one path, then step through it and compare four hedge schedules against exactly the same observations.</p></div>}
+      {!active && runControl}
+    </section>
+    </FocusPanel>
+    <FocusPanel view="analyze">
+      {active ? <section className="risk-lab-stage">
+        <h2>Position at observation {format(active.day)} days</h2>
+        {stale && <p role="status">Previous run. Recalculate to apply the edited assumptions.</p>}
         <Strip values={[
           ['Option mark (USD)', active.optionValue], ['Option delta (shares)', active.optionDelta], ['Stock held (shares)', active.shares],
           ['Net delta (shares)', active.netDelta], ['Cash (USD)', active.cash], ['Costs to date (USD)', active.totalFees],
@@ -192,20 +216,16 @@ function HedgeSimulator() {
           <tbody>{Object.entries(ledgers).map(([key, ledger]) => <tr key={key}><th scope="row">{SCHEDULES[key]}</th>
             <td>{signed(ledger.hedgeError)}</td><td>{format(ledger.totalFees)}</td></tr>)}</tbody></table>
         {schedule !== 'unhedged' && <p className="risk-lab-note">{SCHEDULES[schedule]} versus unhedged at expiry on this path · <strong>{signed(ledgers[schedule].hedgeError - ledgers.unhedged.hedgeError)} USD</strong></p>}
-        <Evidence label="Simulation evidence" name="delta-hedge-evidence" id={snapshot.path.analysisId} stale={stale}
-          engine={'Monte Carlo ' + snapshot.path.engineVersion + ' · path 0 · seed ' + snapshot.path.seed}
-          data={{ path: snapshot.path, option: snapshot.option, position: snapshot.position, costBps: snapshot.costBps, manualSteps, ledgers }}/>
-      </> : <div className="risk-lab-empty"><h2>Follow the hedge between trades.</h2><p>Simulate one path, then step through it and compare four hedge schedules against exactly the same observations.</p></div>}
-    </section>
-    <form className="risk-lab-parameters" onSubmit={run}>
-      <h2>Position &amp; path</h2>
-      <fieldset disabled={execution.status === 'running'}><legend className="sr-only">Position and path inputs</legend>
-        <Fields fields={[...OPTION_FIELDS, ...HEDGE_FIELDS]} values={values} set={set}/>
-      </fieldset>
-      <RunAction execution={execution} stale={stale}>Simulate shared path</RunAction>
+      </section> : <p className="focus-canvas__lead">Simulate a path in Experiment to inspect the positions and compare schedules.</p>}
+    </FocusPanel>
+    <FocusPanel view="evidence">
+      {snapshot && <Evidence label="Simulation evidence" name="delta-hedge-evidence" id={snapshot.path.analysisId} stale={stale}
+        engine={'Monte Carlo ' + snapshot.path.engineVersion + ' · path 0 · seed ' + snapshot.path.seed}
+        data={{ path: snapshot.path, option: snapshot.option, position: snapshot.position, costBps: snapshot.costBps, manualSteps, ledgers }}/>}
       <details className="risk-lab-evidence"><summary>Funding &amp; settlement</summary><p>ACT/365F, four equal observations per calendar day and a non-dividend-paying stock. The option premium and stock trades flow through cash. Cash borrows or earns the continuous risk-free rate. Stock orders incur the stated proportional fee, including liquidation. Cash settlement closes the European option at expiry. Cash funds the starting marked portfolio before fees. One synthetic path is a teaching scenario.</p></details>
-    </form>
-  </div>;
+      {methodology}
+    </FocusPanel>
+  </FocusCanvas>;
 }
 
 function Waterfall({ result }) {
@@ -227,7 +247,7 @@ function Waterfall({ result }) {
       <line x1="10" x2="648" y1={y(0)} y2={y(0)} stroke="#506275" strokeDasharray="4 5"/>
       {bars.map((bar, index) => {
         const x = 26 + 92 * index;
-        return <g key={bar.key} opacity={bar.key === selected ? 1 : .65}>
+        return <g key={bar.key} className="risk-focus__contribution" onClick={() => setSelected(bar.key)} opacity={bar.key === selected ? 1 : .65}>
           {index < bars.length - 2 && <line x1={x + 56} x2={x + 92} y1={y(bar.after)} y2={y(bar.after)} stroke="#8594a6" strokeDasharray="3 3"/>}
           <rect x={x} y={Math.min(y(bar.before), y(bar.after))} width="56"
             height={Math.max(1, Math.abs(y(bar.before) - y(bar.after)))}
@@ -241,14 +261,13 @@ function Waterfall({ result }) {
   </figure>;
 }
 
-function AttributionLab() {
+function AttributionLab({ methodology, ...canvas }) {
   const [values, setValues] = useState({ ...OPTION, side: 'long', spotShock: '4', volShock: '2', elapsed: '2', rateShock: '0.25' });
   const [execution, execute] = useRun();
   const result = execution.result?.data;
   const stale = execution.result && execution.result.values !== values;
   const set = (key, value) => setValues(previous => ({ ...previous, [key]: value }));
-  function run(event) {
-    event.preventDefault();
+  function run() {
     return execute(async () => ({ values, data: await attributeOptionPnl({
       option: optionOf(values), position: positionOf(values), shocks: {
         spot: read(values, 'spotShock'), volatilityPoints: read(values, 'volShock'),
@@ -256,33 +275,51 @@ function AttributionLab() {
       },
     }) }));
   }
-  return <div className="risk-lab-grid">
-    <section className="risk-lab-stage" id="risk-lab-result" aria-label="Attribution results">{result ? <>
-      <Metric label="Exact revaluation P&L" value={result.exact} stale={stale}/>
-      <Waterfall result={result}/>
-      <Strip values={['Initial mark', 'Shocked mark', 'Greek approximation', 'Residual'].map((label, index) =>
-        [label + ' (USD)', [result.initialValue, result.finalValue, result.approximation, result.residual][index]])}/>
-      {(result.limit !== 'closed_form' || result.shockedLimit !== 'closed_form') && <p role="status">At least one mark is at expiry or zero volatility. Local sensitivities use the engine’s boundary conventions.</p>}
-      <Evidence label="Repricing evidence" name="pnl-attribution" id={result.analysisId} engine={'Black–Scholes engine ' + result.source} data={result} stale={stale}/>
-    </> : <div className="risk-lab-empty"><h2>Reprice the position. Explain the difference.</h2><p>Apply a spot, volatility, time or rate shock to compare exact revaluation with the Greek approximation.</p></div>}</section>
-    <form className="risk-lab-parameters" onSubmit={run}>
-      <h2>Starting position</h2>
-      <fieldset disabled={execution.status === 'running'}><legend className="sr-only">Starting position and market changes</legend>
+  const assumptions = <fieldset className="risk-focus__inputs" disabled={execution.status === 'running'}>
+    <legend className="sr-only">Starting position and market changes</legend>
+    <AssumptionSection title="Market changes" summary={'S ' + values.spotShock + ' USD · σ ' + values.volShock + ' pp'} defaultOpen>
+      <Fields fields={SHOCK_FIELDS} values={values} set={set}/>
+    </AssumptionSection>
+    <AssumptionSection title="Starting position" summary={values.side + ' ' + values.type + ' · K ' + values.strike}>
         <Fields fields={[...OPTION_FIELDS, ['yield', 'Dividend yield (%)']]} values={values} set={set}/>
-        <h2>Market changes</h2><Fields fields={SHOCK_FIELDS} values={values} set={set}/>
-      </fieldset>
-      <RunAction execution={execution} stale={stale}>Reprice &amp; attribute</RunAction>
+    </AssumptionSection>
+  </fieldset>;
+  const runControl = <RunAction execution={execution} stale={stale} run={run}>Reprice &amp; attribute</RunAction>;
+  return <FocusCanvas {...canvas} views={{explore:'Experiment'}} inspector={assumptions} inspectorLabel="Position & shocks">
+    <FocusPanel view="explore">
+      <section className="risk-lab-stage" id="risk-lab-result" aria-label="Attribution results">
+        {result ? <>
+          <div className="risk-focus__stage-heading"><Metric label="Exact revaluation P&L" value={result.exact} stale={stale}/>{runControl}</div>
+          {(result.limit !== 'closed_form' || result.shockedLimit !== 'closed_form') && <p role="status">At least one mark is at expiry or zero volatility. Local sensitivities use the engine’s boundary conventions.</p>}
+          <Waterfall result={result}/>
+        </> : <div className="risk-lab-empty"><h2>Reprice the position. Explain the difference.</h2><p>Apply a spot, volatility, time or rate shock to compare exact revaluation with the Greek approximation.</p></div>}
+        {!result && runControl}
+      </section>
+    </FocusPanel>
+    <FocusPanel view="analyze">
+      {result ? <section className="risk-lab-stage">
+        <h2>From the initial mark to exact P&amp;L</h2>
+        {stale && <p role="status">Previous run. Reprice to apply the edited assumptions.</p>}
+        <Strip values={['Initial mark', 'Shocked mark', 'Greek approximation', 'Residual'].map((label, index) =>
+          [label + ' (USD)', [result.initialValue, result.finalValue, result.approximation, result.residual][index]])}/>
+        <table className="risk-lab-table"><thead><tr><th>Contribution</th><th>USD</th></tr></thead>
+          <tbody>{[...result.terms, {key:'Residual', value:result.residual}, {key:'Exact revaluation', value:result.exact}].map(term =>
+            <tr key={term.key}><th scope="row">{term.key}</th><td>{signed(term.value)}</td></tr>)}</tbody></table>
+      </section> : <p className="focus-canvas__lead">Run the revaluation in Experiment to inspect the signed contributions.</p>}
+    </FocusPanel>
+    <FocusPanel view="evidence">
+      {result && <Evidence label="Repricing evidence" name="pnl-attribution" id={result.analysisId}
+        engine={'Black–Scholes engine ' + result.source} data={result} stale={stale}/>}
       <details className="risk-lab-evidence"><summary>Shock conventions</summary><p>Rates and volatility changes are percentage points. Elapsed time is in calendar days under ACT/365F. The expansion uses initial Greeks with second order in spot only. The residual includes higher-order and cross-factor effects.</p></details>
-    </form>
-  </div>;
+      {methodology}
+    </FocusPanel>
+  </FocusCanvas>;
 }
 
 export default function RiskInstruments({ instrument, breadcrumb, methodology }) {
   const [title, suffix, question, Instrument] = INSTRUMENTS[instrument];
   return <div className="container page risk-lab">
-    <nav aria-label="Breadcrumb">{breadcrumb}<span> / </span>Risk &amp; Hedging</nav>
-    <header className="risk-lab-header"><h1>{title} <em>{suffix}.</em></h1><p>{question}</p></header>
-    <Instrument/>
-    {methodology}
+    <Instrument title={<>{title} <em>{suffix}.</em></>} eyebrow={<>{breadcrumb} / Risk &amp; Hedging</>}
+      description={question} methodology={methodology}/>
   </div>;
 }

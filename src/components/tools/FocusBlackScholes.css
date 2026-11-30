@@ -1,0 +1,86 @@
+.focus-bs__metric { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; margin-bottom: 17px; }
+.focus-bs__metric .focus-canvas__eyebrow { margin-bottom: 8px; letter-spacing: .10em; }
+.focus-bs__quote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.focus-bs__quote output { color: var(--white); font: 560 clamp(48px, 5.4vw, 71px)/1.07 var(--font-sans); letter-spacing: -.065em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.focus-bs__quote > span { color: var(--mute); font-size: 14px; }
+.focus-bs__actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.focus-bs__reset { background: transparent; border: 0; color: var(--text-2); font-size: 13px; padding: 8px 0; min-height: 44px; cursor: pointer; }
+.focus-bs__reset:hover { color: var(--white); }
+.focus-bs__difference { margin: 8px 0 0; color: var(--red); font-size: 14px; font-variant-numeric: tabular-nums; }
+.focus-bs__condition, .focus-bs__reference-note { margin: 8px 0; color: var(--text-2); font-size: 12px; line-height: 1.65; }
+.focus-bs__error { margin: 5px 0 18px; border-left: 2px solid var(--red); padding-left: 10px; color: #ff9aab; }
+.focus-statement { font: 18px/1.82 var(--font-sans); color: var(--text-2); margin: 0 0 24px; max-width: 90ch; }
+.focus-statement__value {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; min-height: 27px; white-space: normal;
+  background: transparent; color: var(--white); border: 0; border-bottom: 1px dashed var(--red); cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.focus-statement__value svg { flex: 0 0 12px; color: var(--red); }
+.focus-statement__value:hover, .focus-statement__value[aria-expanded="true"] { color: var(--red); background: #ff365410; }
+.focus-statement__popover {
+  z-index: 10002; width: min(440px, calc(100vw - 28px), var(--radix-popover-content-available-width));
+  background: var(--panel); border: 1px solid var(--line-2); color: var(--white); border-radius: 12px; padding: 12px 17px 15px;
+  --fc-muted: var(--text-2); --fc-text: var(--white);
+}
+.focus-statement__popover-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+.focus-statement__popover-heading strong { font-size: 14px; }
+.focus-statement__editor-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 124px); align-items: center; gap: 13px; }
+.focus-statement__editor-row input[type="range"] { width: 100%; accent-color: var(--red); margin: 0; }
+.focus-statement__exact {
+  display: flex; align-items: center; gap: 5px; min-width: 0; border: 1px solid var(--line-2); border-radius: 6px;
+  background: var(--bg); padding: 0 7px; color: var(--text-2); font-size: 11px;
+}
+.focus-statement__exact input { width: 100%; min-width: 0; padding: 6px 0; height: 41px; background: transparent; font-size: 16px; }
+.focus-statement__exact:focus-within { outline: 2px solid var(--red); outline-offset: 2px; }
+.focus-statement__exact input:focus { outline: none; }
+.focus-statement__help { margin: 9px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.focus-statement__help[role="alert"] { color: #ff9aab; }
+.focus-bs__chart-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.tool-workspace .focus-bs__chart-toolbar label { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); }
+.focus-bs__select { background: var(--panel); border: 1px solid var(--line-2); color: var(--white); border-radius: 8px; padding: 7px 10px; min-height: 40px; }
+.focus-bs__legend { display: flex; flex-wrap: wrap; gap: 7px 14px; color: var(--text-2); font-size: 12px; }
+.focus-bs__legend span { display: inline-flex; align-items: center; gap: 6px; }
+.focus-bs__legend span::before { content: ''; width: 19px; border-top: 2px solid var(--red); }
+.focus-bs__legend .is-reference::before { border-color: #91a8ba; border-top-style: dashed; }
+.focus-bs__chart { height: 318px; min-width: 0; margin-top: 2px; }
+.focus-bs__chart svg { height: 100%; width: 100%; display: block; cursor: crosshair; touch-action: pan-y; overflow: hidden; }
+.focus-bs__chart svg text { fill: var(--text-2); font: 11px/1.2 var(--font-mono); }
+.focus-bs__chart .focus-bs__point-text { fill: var(--white); }
+.focus-bs__grid { stroke: var(--line); stroke-width: 1; }
+.focus-bs__cursor { stroke: #8a9eb0; stroke-width: 1; stroke-dasharray: 4 5; opacity: .7; }
+.focus-bs__strike { stroke: #7d8b9b; stroke-dasharray: 2 6; opacity: .40; }
+.focus-bs__price-line, .focus-bs__reference-line { fill: none; stroke: var(--red); stroke-width: 2.2; stroke-linejoin: round; }
+.focus-bs__reference-line { stroke: #91a8ba; stroke-width: 1.7; stroke-dasharray: 5 5; }
+.focus-bs__current-point { fill: var(--red); stroke: var(--white); stroke-width: 1.4; }
+.focus-bs__reference-point { fill: #91a8ba; }
+.focus-bs__hover-point { fill: var(--white); opacity: .85; }
+.focus-bs__caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 18px; color: var(--text-2); font-size: 12px; }
+.focus-bs__readout, .focus-bs__reference-note { font-family: var(--font-mono); }
+.focus-bs__interpretation { display: flex; align-items: baseline; gap: 5px 22px; border-top: 1px solid var(--line); padding-top: 19px; margin-top: 30px; }
+.focus-bs__interpretation > span { flex-shrink: 0; }
+.focus-bs__interpretation p { max-width: 65ch; color: var(--text-2); font-size: 14px; line-height: 1.6; margin: 0; }
+.focus-bs__run-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding-block: 20px; border-top: 1px solid var(--line); margin-top: 25px; }
+.focus-bs__run-toolbar .focus-canvas__lead { margin-bottom: 0; }
+.focus-bs__quantitative h2, .focus-bs__model h2 { font: 620 24px/1.25 var(--font-sans); letter-spacing: -.035em; margin: 0; }
+.focus-bs__analysis-scroll { overflow-x: auto; }
+.focus-bs__analysis table { border-collapse: collapse; width: 100%; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
+.focus-bs__analysis :is(th,td) { padding: 11px 8px 11px 0; border-bottom: 1px solid var(--line); }
+.focus-bs__analysis td { font-family: var(--font-mono); }
+.focus-bs__analysis thead th { color: var(--text-2); font-size: 12px; }
+.focus-bs__equation { color: var(--white); font: italic 400 clamp(18px, 2.4vw, 26px)/1.8 Georgia, serif; margin-bottom: 12px; }
+.focus-bs__model > * + * { margin-top: 15px; }
+.focus-bs__footer { max-width: 1060px; margin: 29px auto 0; display: flex; align-items: center; gap: 10px 13px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 13px; color: var(--text-2); font: 11px/1.45 var(--font-mono); }
+.focus-bs-inspector .bs-desk__mode { border: 0; padding: 0; min-width: 0; }
+.focus-bs-inspector .bs-desk__mode-description { margin-top: 4px; }
+.focus-bs-inspector .bs-editorial__field { display: grid; grid-template-columns: 1fr minmax(95px, 56%); gap: 8px; align-items: center; }
+.focus-bs-inspector .bs-editorial__field > span:first-child { padding: 0; }
+
+@media (max-width: 620px) {
+  .focus-bs__metric { align-items: flex-start; flex-direction: column; gap: 10px; margin: 0 0 14px; }
+  .focus-bs__quote output { font-size: 54px; }
+  .focus-statement { margin-bottom: 15px; font-size: 16px; }
+  .focus-bs__chart { height: 272px; }
+  .focus-bs__interpretation { flex-direction: column; margin-top: 22px; padding-top: 15px; }
+  .focus-bs__interpretation > span { margin: 0; }
+  .focus-bs__analysis table { font-size: 12px; }
+}

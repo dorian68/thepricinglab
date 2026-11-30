@@ -53,6 +53,10 @@
 .risk-lab-evidence summary { cursor: pointer; font-weight: 600; }
 .risk-lab-evidence p { color: #b7c1ce; line-height: 1.62; }
 .risk-lab-evidence code { display: block; overflow-wrap: anywhere; color: #c6d0dc; margin: 8px 0; }
+.risk-focus__inputs { border: 0; padding: 0; min-width: 0; }
+.risk-focus__stage-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 20px; }
+.risk-focus__stage-heading .risk-lab-metric, .risk-focus__stage-heading .risk-lab-run { margin: 0; }
+.risk-lab-path, .risk-focus__contribution { cursor: pointer; touch-action: pan-y; }
 @media (max-width: 830px) {
   .risk-lab-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; }
   .risk-lab-parameters { grid-row: 1; border-left: 0; padding: 0 0 18px; border-bottom: 1px solid #29313e; }

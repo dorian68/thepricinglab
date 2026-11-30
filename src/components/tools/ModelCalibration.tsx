@@ -15,7 +15,8 @@ import {
   generateSyntheticVolatilitySurface,
   parseVolatilitySurfaceCsv,
 } from '@/lib/modelCalibration.mjs';
-import ToolPageLayout from './ToolPageLayout';
+import ToolPageLayout, { ToolMethodology } from './ToolPageLayout';
+import { AssumptionSection, FocusCanvas, FocusPanel, type FocusView } from './FocusCanvas';
 
 type ModelName = 'black' | 'sabr' | 'heston';
 type ObjectiveName = 'volatility' | 'price';
@@ -71,6 +72,7 @@ interface CalibrationRunHistoryItem {
 
 const formatNumber = (value: number, digits = 6) => Number.isFinite(value) ? value.toFixed(digits) : 'n/a';
 const formatVolBps = (value: number) => `${formatNumber(value * 10_000, 2)} vol bp`;
+const formatAxis = (value: number) => Number(value.toPrecision(4)).toString();
 
 const downloadTextFile = (fileName: string, content: string, mediaType: string) => {
   const blob = new Blob([content], { type: `${mediaType};charset=utf-8` });
@@ -120,6 +122,7 @@ const calibrateInWorker = (model: ModelName, surface: VolatilityPoint[], objecti
 const ModelCalibration: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const runCounterRef = useRef(0);
+  const [workspaceView, setWorkspaceView] = useState<FocusView>('explore');
   const [selectedModel, setSelectedModel] = useState<ModelName>('black');
   const [objective, setObjective] = useState<ObjectiveName>('volatility');
   const [volSurface, setVolSurface] = useState<VolatilityPoint[]>([]);
@@ -187,6 +190,7 @@ const ModelCalibration: React.FC = () => {
       await new Promise((resolve) => window.setTimeout(resolve, 20));
       const results = await calibrateInWorker(runModel, surface, runObjective);
       setCalibrationResults(results);
+      setWorkspaceView('analyze');
       runCounterRef.current += 1;
       const historyItem: CalibrationRunHistoryItem = {
         id: runCounterRef.current,
@@ -263,47 +267,11 @@ const ModelCalibration: React.FC = () => {
     );
   };
 
-  return (
-    <ToolPageLayout
-      title="Volatility Model Calibration"
-      metaDescription="Deterministically calibrate Black, SABR, and Heston models to an implied-volatility surface with bounded parameters and reproducible diagnostics."
-      headline="Volatility Model Calibration"
-      valueProp="Fit Black, Hagan SABR, and Fourier-priced Heston models without random parameters or simulated success."
-      supportingText="Load a validated CSV or the deterministic reference surface, choose a documented objective, and inspect parameters, constraints, residuals, convergence and model-risk warnings. Every run is reproducible in the browser and from the CLI smoke."
-      trustSignals={[
-        'Deterministic engine',
-        'Real CSV validation',
-        'Bounded calibration',
-        'Residual diagnostics',
-        `Engine v${MODEL_CALIBRATION_VERSION}`,
-      ]}
-      methodology={[
-        { label: 'Supported Models', content: 'Black fits one flat volatility. SABR uses the Hagan lognormal asymptotic formula and calibrates α, β, ρ and ν. Heston prices normalized-forward European calls by deterministic characteristic-function integration, converts prices to Black implied volatilities, then calibrates v₀, κ, θ, σ and ρ.' },
-        { label: 'Calibration Objective', content: 'A deterministic bounded pattern search minimizes weighted RMSE either in implied volatility or normalized option price. No random seed, noise term, hidden market feed or server round-trip is used.' },
-        { label: 'Input Contract', content: `CSV columns: strike, maturity, impliedVol; optional forward and weight. Volatility is decimal (0.20 = 20%), maturity is in years, and strike and forward use the same units. If forward is omitted, F=1 and strike is forward moneyness. Runs are capped at ${MAX_SURFACE_POINTS} points.` },
-        { label: 'Limitations', content: 'Rates and discounting are expressed in forward measure with discount factor 1. SABR is an asymptotic approximation; Heston integration is educational/research-grade. Parameters can be non-identifiable on sparse surfaces. Reconcile production trades with independent libraries, conventions and market data.' },
-      ]}
-      relatedResources={[
-        { title: 'Implied Vol', description: 'Understand how implied-volatility surfaces encode market expectations.', path: '/courses/advanced/implied-vol', type: 'course' },
-        { title: 'Black-Scholes Calculator', description: 'Price options using a calibrated volatility.', path: '/tools/black-scholes', type: 'tool' },
-        { title: 'Volatility Products', description: 'Connect smile dynamics to volatility products and hedging.', path: '/courses/advanced/vol-products', type: 'course' },
-      ]}
-      bottomCta={{
-        headline: 'Master volatility modeling',
-        description: 'Move from surface diagnostics to model choice, calibration and independent validation.',
-        primaryLabel: 'Implied Vol Course',
-        primaryPath: '/courses/advanced/implied-vol',
-        secondaryLabel: 'Try BS Calculator',
-        secondaryPath: '/tools/black-scholes',
-      }}
-    >
-      <div className="tool-workspace__columns">
-        <Card className="p-5 bg-card border-border">
-          <h2 className="text-base font-semibold mb-4 text-primary">Data, model &amp; objective</h2>
-          <div className="space-y-5">
-            <div>
+  const inspector = <>
+    <AssumptionSection title="Surface data" summary={volSurface.length + ' observations'} defaultOpen>
+      <div>
               <Label className="block text-sm font-medium mb-2">Surface data</Label>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:grid-cols-1 xl:grid-cols-3">
+              <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={generateSurface} className="text-xs" disabled={isCalibrating}>
                   <RefreshCw size={12} className="mr-1" /> Reference surface
                 </Button>
@@ -328,8 +296,9 @@ const ModelCalibration: React.FC = () => {
                 <span>{dataSource.label}</span>
               </div>
             </div>
-
-            <div>
+    </AssumptionSection>
+    <AssumptionSection title="Model & objective" summary={selectedModel.toUpperCase()} defaultOpen>
+      <div>
               <Label htmlFor="calibration-model" className="block text-sm font-medium mb-1">Model</Label>
               <Select value={selectedModel} disabled={isCalibrating} onValueChange={(value) => { setSelectedModel(value as ModelName); setCalibrationResults(null); setCalibrationError(''); }}>
                 <SelectTrigger id="calibration-model"><SelectValue /></SelectTrigger>
@@ -365,16 +334,64 @@ const ModelCalibration: React.FC = () => {
                 <div className="flex items-center space-x-2"><Checkbox id="residuals" checked disabled /><Label htmlFor="residuals" className="text-sm">Residual diagnostics</Label></div>
               </div>
             </div>
-
-            <Button variant="finance" className="w-full" onClick={startCalibration} disabled={isCalibrating}>
+    </AssumptionSection>
+  </>;
+  const runButton = <Button variant="finance" className="min-h-[44px]" onClick={startCalibration} disabled={isCalibrating}>
               {isCalibrating
                 ? <><RefreshCw className="mr-2 h-4 w-4 animate-spin" /> Calibrating…</>
                 : <><FileSpreadsheet className="mr-2 h-4 w-4" /> Calibrate model</>}
-            </Button>
-          </div>
-        </Card>
+            </Button>;
 
-        <Card className="p-5 bg-card border-border">
+  return (
+    <ToolPageLayout
+      focusCanvas
+      title="Volatility Model Calibration"
+      metaDescription="Deterministically calibrate Black, SABR, and Heston models to an implied-volatility surface with bounded parameters and reproducible diagnostics."
+      headline="Volatility Model Calibration"
+      valueProp="Fit Black, Hagan SABR, and Fourier-priced Heston models without random parameters or simulated success."
+      supportingText="Load a validated CSV or the deterministic reference surface, choose a documented objective, and inspect parameters, constraints, residuals, convergence and model-risk warnings. Every run is reproducible in the browser and from the CLI smoke."
+      trustSignals={[
+        'Deterministic engine',
+        'Real CSV validation',
+        'Bounded calibration',
+        'Residual diagnostics',
+        `Engine v${MODEL_CALIBRATION_VERSION}`,
+      ]}
+      methodology={[
+        { label: 'Supported Models', content: 'Black fits one flat volatility. SABR uses the Hagan lognormal asymptotic formula and calibrates α, β, ρ and ν. Heston prices normalized-forward European calls by deterministic characteristic-function integration, converts prices to Black implied volatilities, then calibrates v₀, κ, θ, σ and ρ.' },
+        { label: 'Calibration Objective', content: 'A deterministic bounded pattern search minimizes weighted RMSE either in implied volatility or normalized option price. No random seed, noise term, hidden market feed or server round-trip is used.' },
+        { label: 'Input Contract', content: `CSV columns: strike, maturity, impliedVol; optional forward and weight. Volatility is decimal (0.20 = 20%), maturity is in years, and strike and forward use the same units. If forward is omitted, F=1 and strike is forward moneyness. Runs are capped at ${MAX_SURFACE_POINTS} points.` },
+        { label: 'Limitations', content: 'Rates and discounting are expressed in forward measure with discount factor 1. SABR is an asymptotic approximation; Heston integration is educational/research-grade. Parameters can be non-identifiable on sparse surfaces. Reconcile production trades with independent libraries, conventions and market data.' },
+      ]}
+      relatedResources={[
+        { title: 'Implied Vol', description: 'Understand how implied-volatility surfaces encode market expectations.', path: '/courses/advanced/implied-vol', type: 'course' },
+        { title: 'Black-Scholes Calculator', description: 'Price options using a calibrated volatility.', path: '/tools/black-scholes', type: 'tool' },
+        { title: 'Volatility Products', description: 'Connect smile dynamics to volatility products and hedging.', path: '/courses/advanced/vol-products', type: 'course' },
+      ]}
+      bottomCta={{
+        headline: 'Master volatility modeling',
+        description: 'Move from surface diagnostics to model choice, calibration and independent validation.',
+        primaryLabel: 'Implied Vol Course',
+        primaryPath: '/courses/advanced/implied-vol',
+        secondaryLabel: 'Try BS Calculator',
+        secondaryPath: '/tools/black-scholes',
+      }}
+    >
+      <FocusCanvas title="Volatility Model Calibration" eyebrow="Tools / Volatility"
+        description="Inspect the observations, fit a model and read the residuals against the same strike and forward."
+        inspector={inspector} inspectorLabel="Data, model & objective" headerActions={runButton}
+        views={{ explore: 'Observe' }} workspaceView={workspaceView} onWorkspaceViewChange={setWorkspaceView} wide>
+        <div data-calibration-results={calibrationResults ? 'true' : undefined} className="min-w-0">
+          {calibrationError && (
+          <Alert variant="destructive" className="col-span-full">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Calibration input rejected</AlertTitle>
+            <AlertDescription>{calibrationError}</AlertDescription>
+          </Alert>
+        )}
+          <FocusPanel view="explore">
+            <p className="focus-canvas__status">{dataSource.label} · {selectedModel.toUpperCase()} · {objective === 'price' ? 'Normalized-price RMSE' : 'Implied-volatility RMSE'}</p>
+            <section className="min-w-0 border-y py-5">
           <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
             <div>
               <h3 className="text-base font-semibold text-primary terminal-text">Implied-volatility surface</h3>
@@ -420,7 +437,7 @@ const ModelCalibration: React.FC = () => {
                     <LineChart data={observedSlice.map((point) => ({ strike: point.strike, vol: point.impliedVol * 100 }))} margin={{ left: 0, right: 12, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
                       <XAxis dataKey="strike" type="number" domain={['dataMin', 'dataMax']} />
-                      <YAxis domain={['auto', 'auto']} width={48} unit="%" />
+                      <YAxis domain={['auto', 'auto']} width={64} unit="%" tickFormatter={formatAxis} />
                       <Tooltip labelFormatter={strikeLabel} formatter={(value: number) => `${formatNumber(value, 5)}%`} />
                       <Line dataKey="vol" name="Submitted IV" stroke="none" dot={{ r: 4, fill: '#8faec5', stroke: '#8faec5' }} isAnimationActive={false} />
                       {selectedPoint && <ReferenceLine x={selectedPoint.strike} stroke="#8faec5" strokeDasharray="3 4" />}
@@ -437,37 +454,66 @@ const ModelCalibration: React.FC = () => {
               )}
             </>
           )}
-        </Card>
-
-        {calibrationError && (
-          <Alert variant="destructive" className="col-span-full">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Calibration input rejected</AlertTitle>
-            <AlertDescription>{calibrationError}</AlertDescription>
-          </Alert>
-        )}
-
-        {calibrationResults && (
-          <Card className="tool-workspace__report p-5 pb-24 bg-card border-border col-span-full md:pb-5" data-calibration-results="true">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        </section>
+          </FocusPanel>
+          <FocusPanel view="analyze">
+            {calibrationResults ? <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-semibold">{selectedModel.toUpperCase()} bounded solution</h3>
                 <p className="mt-1 text-xs text-muted-foreground">{dataSource.label} · engine v{calibrationResults.version}</p>
                 <p className="mt-2 font-mono text-sm">Vol RMSE {formatVolBps(calibrationResults.diagnostics.rmse)} · {calibrationResults.diagnostics.points} observations</p>
               </div>
-              <Button type="button" variant="outline" size="sm" onClick={downloadCalibrationReport}>
-                <Download className="mr-2 h-4 w-4" /> Export JSON
-              </Button>
-            </div>
-            <Tabs defaultValue="fit">
-              <TabsList className="mb-4 grid h-auto w-full grid-cols-2 md:grid-cols-4">
-                <TabsTrigger value="parameters">Parameters</TabsTrigger>
-                <TabsTrigger value="fit">Fit & residuals</TabsTrigger>
-                <TabsTrigger value="diagnostics">Diagnostics</TabsTrigger>
-                <TabsTrigger value="history">Run history</TabsTrigger>
-              </TabsList>
-              <TabsContent value="parameters">
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <Tabs defaultValue="fit">
+                <TabsList className="mb-4 h-auto w-full justify-start">
+                  <TabsTrigger value="fit">Fit &amp; residuals</TabsTrigger>
+                  <TabsTrigger value="parameters">Parameters</TabsTrigger>
+                </TabsList>
+                <TabsContent value="fit"><figure className="space-y-5" data-calibration-fit="true">
+                  <figcaption className="space-y-1">
+                    <h4 className="text-lg font-semibold">Market vs model · {selectedMaturity}y</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Forward {activeForward} · strike on the horizontal axis · {priceObjective ? 'price-unit objective with unit discount factor' : 'volatility objective, annualized IV in %'}.
+                    </p>
+                  </figcaption>
+                  <div className="h-[300px] sm:h-[340px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={fitRows} margin={{ left: 0, right: 12, bottom: 8 }} syncId="calibration-fit" syncMethod="value">
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                        <XAxis type="number" dataKey="strike" domain={fitStrikeDomain} />
+                        <YAxis domain={['auto', 'auto']} width={64} unit={priceObjective ? '' : '%'} tickFormatter={formatAxis} />
+                        <Tooltip labelFormatter={strikeLabel} formatter={(value: number) => formatNumber(value, 6)} />
+                        <Legend />
+                        <Line type="linear" dataKey="model" name={modelLabel} stroke="#ff3654" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
+                        <Line dataKey="market" name={marketLabel} stroke="#8faec5" strokeWidth={0} legendType="circle" dot={{ r: 4, fill: '#8faec5', stroke: '#8faec5' }} isAnimationActive={false} />
+                        {selectedPoint && <ReferenceLine x={selectedPoint.strike} stroke="#8faec5" strokeDasharray="3 4" />}
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="border-t pt-4">
+                    <h4 className="text-base font-semibold">Signed residuals by strike</h4>
+                    <p className="mt-1 text-xs text-muted-foreground">Model minus market · {residualUnit}. The zero line marks exact fit at the observation.</p>
+                    <div className="mt-4 h-[210px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={fitRows} margin={{ left: 0, right: 12, bottom: 8 }} syncId="calibration-fit" syncMethod="value">
+                          <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                          <XAxis type="number" dataKey="strike" domain={fitStrikeDomain} />
+                          <YAxis width={64} tickFormatter={formatAxis} />
+                          <Tooltip labelFormatter={strikeLabel} formatter={(value: number) => `${formatNumber(value, 6)} ${residualUnit}`} />
+                          <ReferenceLine y={0} stroke="#a2b3c5" />
+                          {selectedPoint && <ReferenceLine x={selectedPoint.strike} stroke="#8faec5" strokeDasharray="3 4" />}
+                          <Bar dataKey="residual" name="Signed residual" fill="#ff3654" fillOpacity={0.76} maxBarSize={28} isAnimationActive={false} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                  {fitPoint && <dl className="flex flex-wrap gap-x-6 gap-y-2 border-t pt-4 text-xs" aria-label="Selected fitted observation">
+                    <div><dt className="text-muted-foreground">Selected strike</dt><dd className="font-mono">{fitPoint.strike}</dd></div>
+                    <div><dt className="text-muted-foreground">{marketLabel}</dt><dd className="font-mono">{priceObjective ? formatNumber(fitPoint.marketPrice, 8) : `${formatNumber(fitPoint.impliedVol * 100, 4)}%`}</dd></div>
+                    <div><dt className="text-muted-foreground">{modelLabel}</dt><dd className="font-mono">{priceObjective ? formatNumber(fitPoint.modelPrice, 8) : `${formatNumber(fitPoint.modelVol * 100, 4)}%`}</dd></div>
+                    <div><dt className="text-muted-foreground">Signed residual</dt><dd className="font-mono">{priceObjective ? `${formatNumber(fitPoint.priceError, 8)} ${residualUnit}` : formatVolBps(fitPoint.signedError)}</dd></div>
+                  </dl>}
+                </figure></TabsContent>
+                <TabsContent value="parameters"><div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                   <div>
                     <h4 className="text-sm font-semibold mb-2">Parameters and allowed ranges</h4>
                     <Table>
@@ -495,59 +541,22 @@ const ModelCalibration: React.FC = () => {
                       <div className="text-xs text-muted-foreground mt-1">descriptive, not a model approval</div>
                     </div>
                   </div>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="fit">
-                <figure className="space-y-5" data-calibration-fit="true">
-                  <figcaption className="space-y-1">
-                    <h4 className="text-lg font-semibold">Market vs model · {selectedMaturity}y</h4>
-                    <p className="text-xs text-muted-foreground">
-                      Forward {activeForward} · strike on the horizontal axis · {priceObjective ? 'price-unit objective with unit discount factor' : 'volatility objective, annualized IV in %'}.
-                    </p>
-                  </figcaption>
-                  <div className="h-[300px] sm:h-[340px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={fitRows} margin={{ left: 0, right: 12, bottom: 8 }} syncId="calibration-fit" syncMethod="value">
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                        <XAxis type="number" dataKey="strike" domain={fitStrikeDomain} />
-                        <YAxis domain={['auto', 'auto']} width={52} unit={priceObjective ? '' : '%'} />
-                        <Tooltip labelFormatter={strikeLabel} formatter={(value: number) => formatNumber(value, 6)} />
-                        <Legend />
-                        <Line type="linear" dataKey="model" name={modelLabel} stroke="#ff3654" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
-                        <Line dataKey="market" name={marketLabel} stroke="#8faec5" strokeWidth={0} legendType="circle" dot={{ r: 4, fill: '#8faec5', stroke: '#8faec5' }} isAnimationActive={false} />
-                        {selectedPoint && <ReferenceLine x={selectedPoint.strike} stroke="#8faec5" strokeDasharray="3 4" />}
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="border-t pt-4">
-                    <h4 className="text-base font-semibold">Signed residuals by strike</h4>
-                    <p className="mt-1 text-xs text-muted-foreground">Model minus market · {residualUnit}. The zero line marks exact fit at the observation.</p>
-                    <div className="mt-4 h-[210px]">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={fitRows} margin={{ left: 0, right: 12, bottom: 8 }} syncId="calibration-fit" syncMethod="value">
-                          <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                          <XAxis type="number" dataKey="strike" domain={fitStrikeDomain} />
-                          <YAxis width={52} tickFormatter={(value) => Number(value.toPrecision(4)).toString()} />
-                          <Tooltip labelFormatter={strikeLabel} formatter={(value: number) => `${formatNumber(value, 6)} ${residualUnit}`} />
-                          <ReferenceLine y={0} stroke="#a2b3c5" />
-                          {selectedPoint && <ReferenceLine x={selectedPoint.strike} stroke="#8faec5" strokeDasharray="3 4" />}
-                          <Bar dataKey="residual" name="Signed residual" fill="#ff3654" fillOpacity={0.76} maxBarSize={28} isAnimationActive={false} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                  {fitPoint && <dl className="flex flex-wrap gap-x-6 gap-y-2 border-t pt-4 text-xs" aria-label="Selected fitted observation">
-                    <div><dt className="text-muted-foreground">Selected strike</dt><dd className="font-mono">{fitPoint.strike}</dd></div>
-                    <div><dt className="text-muted-foreground">{marketLabel}</dt><dd className="font-mono">{priceObjective ? formatNumber(fitPoint.marketPrice, 8) : `${formatNumber(fitPoint.impliedVol * 100, 4)}%`}</dd></div>
-                    <div><dt className="text-muted-foreground">{modelLabel}</dt><dd className="font-mono">{priceObjective ? formatNumber(fitPoint.modelPrice, 8) : `${formatNumber(fitPoint.modelVol * 100, 4)}%`}</dd></div>
-                    <div><dt className="text-muted-foreground">Signed residual</dt><dd className="font-mono">{priceObjective ? `${formatNumber(fitPoint.priceError, 8)} ${residualUnit}` : formatVolBps(fitPoint.signedError)}</dd></div>
-                  </dl>}
-                </figure>
-              </TabsContent>
-
-              <TabsContent value="diagnostics">
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                </div></TabsContent>
+              </Tabs>
+            </div> : <p className="focus-canvas__lead">Run calibration to inspect the fitted model and residuals.</p>}
+          </FocusPanel>
+          <FocusPanel view="evidence">
+            <div className="space-y-5">
+              {calibrationResults && <div className="space-y-5">
+                <Button type="button" variant="outline" size="sm" onClick={downloadCalibrationReport}>
+                  <Download className="mr-2 h-4 w-4" /> Export JSON
+                </Button>
+                <Tabs defaultValue="diagnostics">
+                  <TabsList className="mb-4 h-auto w-full justify-start">
+                    <TabsTrigger value="diagnostics">Diagnostics</TabsTrigger>
+                    <TabsTrigger value="history">Run history</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="diagnostics"><div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                   {[
                     ['Engine', `v${calibrationResults.version}`],
                     ['Objective', calibrationResults.diagnostics.objective === 'price' ? 'Price RMSE' : 'Vol RMSE'],
@@ -576,11 +585,8 @@ const ModelCalibration: React.FC = () => {
                     <AlertTitle>Model-risk note</AlertTitle>
                     <AlertDescription>{warning}</AlertDescription>
                   </Alert>
-                ))}
-              </TabsContent>
-
-              <TabsContent value="history">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                ))}</TabsContent>
+                  <TabsContent value="history"><div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h4 className="text-sm font-semibold text-primary terminal-text">Session comparison</h4>
                     <p className="mt-1 text-xs text-muted-foreground">Only successful runs completed in this browser session are shown; no result is fabricated or persisted remotely.</p>
@@ -622,13 +628,14 @@ const ModelCalibration: React.FC = () => {
                       ))}
                     </TableBody>
                   </Table>
-                </div>
-              </TabsContent>
-            </Tabs>
-          </Card>
-        )}
-      </div>
-
+                </div></TabsContent>
+                </Tabs>
+              </div>}
+              <ToolMethodology />
+            </div>
+          </FocusPanel>
+        </div>
+      </FocusCanvas>
     </ToolPageLayout>
   );
 };

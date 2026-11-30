@@ -4,7 +4,7 @@ import { analyzePayoffTerminal, PAYOFF_STRATEGY_CONTRACT } from '@/lib/payoffStr
 const fmt = (value: number, digits = 2) => new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(value);
 const colours = ['#7fa6c3', '#d2ad71', '#a798c2', '#72afa3', '#cd91a8'];
 
-export default function PayoffExplorer({ analysis, error, editor, selectedLeg }: { analysis: any; error: string | null; editor: React.ReactNode; selectedLeg: string | null }) {
+export default function PayoffExplorer({ analysis, error, editor, selectedLeg, embedded = false, onSelectLeg }: { analysis: any; error: string | null; editor?: React.ReactNode; selectedLeg: string | null; embedded?: boolean; onSelectLeg?: (id: string) => void }) {
   const [gross, setGross] = useState(false);
   const [legs, setLegs] = useState(false);
   const [inspected, setInspected] = useState<number | null>(null);
@@ -13,7 +13,9 @@ export default function PayoffExplorer({ analysis, error, editor, selectedLeg }:
   const id = useId();
   useEffect(() => {
     if (!chartRef.current) return;
-    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0 && entry.contentRect.height > 0) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
     observer.observe(chartRef.current); return () => observer.disconnect();
   }, []);
   const geometry = useMemo(() => {
@@ -39,8 +41,10 @@ export default function PayoffExplorer({ analysis, error, editor, selectedLeg }:
     if (event.key === 'Escape') setInspected(null);
     else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) { event.preventDefault(); setInspected(event.key === 'Home' ? 0 : event.key === 'End' ? analysis.curve.length - 1 : Math.max(0, Math.min(analysis.curve.length - 1, index + (event.key === 'ArrowRight' ? 1 : -1)))); }
   };
-  return <section className="payoff-studio" aria-labelledby={id + '-title'} data-payoff-explorer="true">
-    <header className="payoff-studio__heading"><div><p>Payoff Studio</p><h2 id={id + '-title'}>What risk <em>am I actually taking?</em></h2></div><span>European options · terminal P&amp;L</span></header>
+  const selectedPosition = analysis?.legs.find((leg: any) => leg.id === selectedLeg);
+  return <section className={'payoff-studio' + (embedded ? ' payoff-studio--embedded' : '')} aria-label={embedded ? 'Terminal strategy construction' : undefined} aria-labelledby={embedded ? undefined : id + '-title'} data-payoff-explorer="true">
+    {!embedded && <header className="payoff-studio__heading"><div><p>Payoff Studio</p><h2 id={id + '-title'}>What risk <em>am I actually taking?</em></h2></div><span>European options · terminal P&amp;L</span></header>}
+    {embedded && <div className="payoff-studio__positions" role="group" aria-label="Selected payoff position">{analysis?.legs.map((leg: any, index: number) => <button key={leg.id} type="button" aria-pressed={leg.id === selectedLeg} onClick={() => { onSelectLeg?.(leg.id); setLegs(true); }}>{index + 1} · {leg.side} {leg.quantity}× {leg.type} · K {fmt(leg.strike)}</button>)}</div>}
     <div className="payoff-studio__workspace">
       <div className="payoff-studio__visual">
         <div className="payoff-studio__summary"><div><span>Net entry {analysis?.summary.netEntryPremium < 0 ? 'credit' : 'debit'}</span><output aria-label="Studio net entry premium" data-payoff-preview-premium={analysis?.summary.netEntryPremium ?? ''}>{analysis ? fmt(Math.abs(analysis.summary.netEntryPremium)) : '—'}</output><small>{analysis?.input.currency || 'currency'} · quantity × multiplier</small></div><dl><div><dt>Maximum profit</dt><dd>{analysis ? analysis.bounds.maxProfit.kind === 'unlimited' ? 'Unlimited ↑' : fmt(analysis.bounds.maxProfit.amount) : '—'}</dd></div><div><dt>Maximum loss</dt><dd>{analysis ? analysis.bounds.maxLoss.kind === 'unlimited' ? 'Unlimited ↓' : fmt(analysis.bounds.maxLoss.amount) : '—'}</dd></div></dl></div>
@@ -64,8 +68,9 @@ export default function PayoffExplorer({ analysis, error, editor, selectedLeg }:
         <p className="payoff-studio__inspection">{point && analysis ? `Sₜ ${fmt(point.terminalSpot, 3)} → P&L ${fmt(point.terminalPnl)} ${analysis.input.currency}` : 'No stale profile is retained.'}<span>Hover or ← / → · Esc to reset</span></p>
         <p className="payoff-studio__roots">Break-even {analysis ? analysis.breakevens.length ? analysis.breakevens.map((spot: number) => fmt(spot, 3)).join(' · ') : 'none' : '—'}{analysis?.zeroIntervals.length ? ' · a zero-P&L interval is present; see exact analysis.' : ''}<span>Strikes: {analysis ? [...new Set(analysis.legs.map((leg: any) => leg.strike))].map((strike: any) => fmt(strike)).join(' / ') : '—'} · reference S: {analysis ? fmt(analysis.input.spot) : '—'}</span></p>
       </div>
-      <div className="payoff-studio__editor">{editor}</div>
+      {editor && <div className="payoff-studio__editor">{editor}</div>}
     </div>
-    <p className="payoff-studio__explanation">The solid profile is expiry intrinsic value minus signed entry premiums. Dashed legs add to that profile. Gross payoff excludes premiums; pre-expiry BSM value and Greeks remain in the full analysis below. <span>Live engine preview · analytical bounds over Sₜ ≥ 0 · no market feed · explicit runs alone enter history.</span></p>
+    {embedded && selectedPosition && <p className="payoff-studio__selected-context">Selected position · {selectedPosition.side} {selectedPosition.quantity}× European {selectedPosition.type} · strike {fmt(selectedPosition.strike)} · entry premium {fmt(selectedPosition.entryPremium, 4)} {analysis.input.currency} / unit · {selectedPosition.premiumSource === 'manual' ? 'manual entry' : 'BSM reference'}</p>}
+    <p className="payoff-studio__explanation">The solid profile is expiry intrinsic value minus signed entry premiums. Dashed legs add to that profile. Gross payoff excludes premiums; pre-expiry BSM value and Greeks remain in {embedded ? 'Analyze' : 'the full analysis below'}. <span>Live engine preview · analytical bounds over Sₜ ≥ 0 · no market feed · explicit runs alone enter history.</span></p>
   </section>;
 }

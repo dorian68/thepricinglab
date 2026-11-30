@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
-  FileSpreadsheet,
   Plus,
   RefreshCw,
   Trash2,
@@ -24,7 +23,8 @@ import {
   interpolateLogDiscountFactor,
   parseYieldCurveCsv,
 } from '@/lib/yieldCurve.mjs';
-import ToolPageLayout from './ToolPageLayout';
+import ToolPageLayout, { ToolMethodology } from './ToolPageLayout';
+import { AssumptionSection, FocusCanvas, FocusPanel, useFocusCanvas, type FocusView } from './FocusCanvas';
 
 type InstrumentType = 'deposit' | 'fra' | 'future' | 'swap';
 
@@ -183,6 +183,11 @@ const engineInputsToRows = (inputs: Array<Record<string, number | string | null>
   };
 });
 
+function EditQuoteButton({ onEdit }: { onEdit: () => void }) {
+  const { openInspector } = useFocusCanvas();
+  return <Button type="button" size="sm" variant="outline" onClick={() => { openInspector(); onEdit(); }}>Edit source quote</Button>;
+}
+
 const YieldCurveBuilder: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const rowCounterRef = useRef(20);
@@ -193,6 +198,8 @@ const YieldCurveBuilder: React.FC = () => {
   const [result, setResult] = useState<CurveResult | null>(null);
   const [error, setError] = useState('');
   const [history, setHistory] = useState<CurveHistoryItem[]>([]);
+  const [workspaceView, setWorkspaceView] = useState<FocusView>('explore');
+  const [evidenceTab, setEvidenceTab] = useState('diagnostics');
   const [activeResultTab, setActiveResultTab] = useState('curve');
   const [pickedTime, setPickedTime] = useState<number | null>(null);
   const [focusedRowId, setFocusedRowId] = useState<number | null>(null);
@@ -344,64 +351,9 @@ const YieldCurveBuilder: React.FC = () => {
       onClick={() => setPickedTime(node.time)} />;
   };
 
-  return (
-    <ToolPageLayout
-      title="Yield Curve Builder"
-      metaDescription="Bootstrap a deterministic mono-curve from deposits, FRAs, explicitly adjusted STIR futures and sparse par swaps, with exact repricing and audit diagnostics."
-      headline="Yield Curve Builder"
-      valueProp="Build every discount factor — and prove every market instrument reprices."
-      workspaceActions={<a href="#curve-market-instruments">Market instruments</a>}
-      supportingText="Use explicit teaching quotes or upload your own CSV. Sparse swap coupons are constructed with declared log-DF interpolation; futures require a visible convexity assumption. This is a transparent mono-curve lab, not a hidden production multi-curve approximation."
-      trustSignals={[
-        `Deterministic engine v${YIELD_CURVE_VERSION}`,
-        'Exact instrument repricing',
-        'No extrapolation or implicit stubs',
-        'Versioned JSON evidence',
-      ]}
-      methodology={[
-        {
-          label: 'Deposits, FRAs and futures',
-          content: 'Deposits and FRAs use simple compounding: DF(E)=DF(S)/(1+L×accrual). A STIR future is converted from price to rate, then reduced by the explicit convexity adjustment before the same FRA identity is applied.',
-        },
-        {
-          label: 'Sparse par-swap bootstrap',
-          content: 'Each spot-starting swap satisfies K×Σ(accrual×DF)=1−DF(T). Missing coupon dates between market pillars are log-linearly interpolated in discount factors while a bounded deterministic root solve finds the terminal DF.',
-        },
-        {
-          label: 'Zeros, forwards and diagnostics',
-          content: 'Continuous zeros are −ln(DF)/T. Every forward is annualized over its displayed start/end interval. Positive finite DFs and repricing are hard gates; negative forwards and rising DFs remain visible shape diagnostics rather than false automatic failures.',
-        },
-        {
-          label: 'Deliberate model boundary',
-          content: 'Inputs are ACT/365F year fractions with regular fixed schedules. Calendar dates, business-day rules, settlement lags, stubs, collateral and separate OIS/projection curves are outside this educational v1 and are never silently approximated.',
-        },
-      ]}
-      relatedResources={[
-        {
-          title: 'Yield Curves & Bootstrapping',
-          description: 'Connect discount factors, zero rates, forwards and swap valuation.',
-          path: '/courses/yield-curves',
-          type: 'course',
-        },
-        {
-          title: 'Bond Calculator',
-          description: 'Use yield and cash-flow sensitivities after constructing the curve.',
-          path: '/tools/bond',
-          type: 'tool',
-        },
-      ]}
-      bottomCta={{
-        headline: 'Turn the curve into a pricing decision',
-        description: 'Continue with the rates course, then use the repriced discount factors to explain PV and DV01.',
-        primaryLabel: 'Open the yield-curve course',
-        primaryPath: '/courses/yield-curves',
-        secondaryLabel: 'Browse all tools',
-        secondaryPath: '/tools',
-      }}
-    >
-      <div className="space-y-6" data-yield-curve-builder="true">
-        <Card id="curve-market-instruments" className="scroll-mt-24 p-4 md:p-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+  const inspector = <div id="curve-market-instruments">
+    <AssumptionSection title="Market instruments" summary={rows.length + ' quote rows'} defaultOpen>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold terminal-text">Market instruments</h2>
@@ -578,81 +530,83 @@ const YieldCurveBuilder: React.FC = () => {
                 </p>
               </div>
             </div>
-            <Button variant="finance" onClick={runBuild} data-curve-build="true">
-              <RefreshCw className="mr-2 h-4 w-4" /> Build & reprice curve
-            </Button>
           </div>
-        </Card>
+    </AssumptionSection>
+  </div>;
+  const runButton = <Button variant="finance" className="min-h-[44px]" onClick={() => { setWorkspaceView('explore'); runBuild(); }} data-curve-build="true">
+              <RefreshCw className="mr-2 h-4 w-4" /> Build & reprice curve
+            </Button>;
 
-        {error && (
+  return (
+    <ToolPageLayout
+      focusCanvas
+      title="Yield Curve Builder"
+      metaDescription="Bootstrap a deterministic mono-curve from deposits, FRAs, explicitly adjusted STIR futures and sparse par swaps, with exact repricing and audit diagnostics."
+      headline="Yield Curve Builder"
+      valueProp="Build every discount factor — and prove every market instrument reprices."
+      supportingText="Use explicit teaching quotes or upload your own CSV. Sparse swap coupons are constructed with declared log-DF interpolation; futures require a visible convexity assumption. This is a transparent mono-curve lab, not a hidden production multi-curve approximation."
+      trustSignals={[
+        `Deterministic engine v${YIELD_CURVE_VERSION}`,
+        'Exact instrument repricing',
+        'No extrapolation or implicit stubs',
+        'Versioned JSON evidence',
+      ]}
+      methodology={[
+        {
+          label: 'Deposits, FRAs and futures',
+          content: 'Deposits and FRAs use simple compounding: DF(E)=DF(S)/(1+L×accrual). A STIR future is converted from price to rate, then reduced by the explicit convexity adjustment before the same FRA identity is applied.',
+        },
+        {
+          label: 'Sparse par-swap bootstrap',
+          content: 'Each spot-starting swap satisfies K×Σ(accrual×DF)=1−DF(T). Missing coupon dates between market pillars are log-linearly interpolated in discount factors while a bounded deterministic root solve finds the terminal DF.',
+        },
+        {
+          label: 'Zeros, forwards and diagnostics',
+          content: 'Continuous zeros are −ln(DF)/T. Every forward is annualized over its displayed start/end interval. Positive finite DFs and repricing are hard gates; negative forwards and rising DFs remain visible shape diagnostics rather than false automatic failures.',
+        },
+        {
+          label: 'Deliberate model boundary',
+          content: 'Inputs are ACT/365F year fractions with regular fixed schedules. Calendar dates, business-day rules, settlement lags, stubs, collateral and separate OIS/projection curves are outside this educational v1 and are never silently approximated.',
+        },
+      ]}
+      relatedResources={[
+        {
+          title: 'Yield Curves & Bootstrapping',
+          description: 'Connect discount factors, zero rates, forwards and swap valuation.',
+          path: '/courses/yield-curves',
+          type: 'course',
+        },
+        {
+          title: 'Bond Calculator',
+          description: 'Use yield and cash-flow sensitivities after constructing the curve.',
+          path: '/tools/bond',
+          type: 'tool',
+        },
+      ]}
+      bottomCta={{
+        headline: 'Turn the curve into a pricing decision',
+        description: 'Continue with the rates course, then use the repriced discount factors to explain PV and DV01.',
+        primaryLabel: 'Open the yield-curve course',
+        primaryPath: '/courses/yield-curves',
+        secondaryLabel: 'Browse all tools',
+        secondaryPath: '/tools',
+      }}
+    >
+      <div data-yield-curve-builder="true">
+        <FocusCanvas title="Yield Curve Builder" eyebrow="Tools / Rates & fixed income"
+          description="Build discount factors from market instruments, then trace each node and repricing residual to its source."
+          inspector={inspector} inspectorLabel="Market instruments" headerActions={runButton}
+          views={{ explore: 'Construct' }} workspaceView={workspaceView} onWorkspaceViewChange={setWorkspaceView} wide>
+          <div data-yield-curve-results={result ? 'true' : undefined} className="min-w-0">
+            {error && (
           <Alert variant="destructive" role="alert" data-curve-error="true">
             <AlertTriangle className="h-4 w-4" />
             <AlertTitle>Curve construction stopped</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-
-        {!result && !error && (
-          <Card className="p-6 text-center">
-            <FileSpreadsheet className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-            <h3 className="font-semibold">No stale result is displayed</h3>
-            <p className="mt-1 text-sm text-muted-foreground">Build the curve after reviewing the instruments and conventions.</p>
-          </Card>
-        )}
-
-        {result && (
-          <Card className="tool-workspace__report overflow-hidden pb-5" data-yield-curve-results="true">
-            <div className="flex flex-col gap-3 border-b border-border p-4 md:flex-row md:items-center md:justify-between">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <CheckCircle2 className="h-5 w-5 text-green-400" />
-                  <h2 className="font-bold terminal-text">Curve converged and repriced</h2>
-                  <Badge variant="success">DF &gt; 0</Badge>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">{dataSource} · engine v{result.engineVersion}</p>
-              </div>
-              <Button variant="outline" size="sm" onClick={exportResult} data-curve-export="true">
-                <Download className="mr-2 h-4 w-4" /> Export JSON evidence
-              </Button>
-            </div>
-
-            <div className="tool-workspace__metric-strip mx-4 mb-4">
-              <div className="rounded-md border border-border bg-background/40 p-3">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Final DF · {result.anchors.at(-1)?.time}Y</p>
-                <p className="mt-1 text-xl font-bold terminal-text">{formatNumber(result.anchors.at(-1)?.discountFactor ?? Number.NaN, 6)}</p>
-              </div>
-              <div className="rounded-md border border-border bg-background/40 p-3">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Max PV residual</p>
-                <p className="mt-1 text-xl font-bold terminal-text" data-max-pv-residual={result.diagnostics.maxAbsPvResidual}>
-                  {formatResidual(result.diagnostics.maxAbsPvResidual)}
-                </p>
-              </div>
-              <div className="rounded-md border border-border bg-background/40 p-3">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interpolated coupons</p>
-                <p className="mt-1 text-xl font-bold terminal-text">{result.diagnostics.interpolatedCouponCount}</p>
-              </div>
-              <button
-                type="button"
-                className="rounded-md border border-border bg-background/40 p-3 text-left transition-colors hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => setActiveResultTab('diagnostics')}
-                aria-label={`Open ${result.diagnostics.warnings.length} curve diagnostics`}
-                data-curve-open-diagnostics="true"
-              >
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Visible notices</p>
-                <p className="mt-1 text-xl font-bold terminal-text">{result.diagnostics.warnings.length}</p>
-                <p className="mt-1 text-[10px] text-primary">Open diagnostics →</p>
-              </button>
-            </div>
-
-            <Tabs value={activeResultTab} onValueChange={setActiveResultTab} className="px-4">
-              <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-4">
-                <TabsTrigger value="curve">Curve & forwards</TabsTrigger>
-                <TabsTrigger value="repricing">Repricing</TabsTrigger>
-                <TabsTrigger value="diagnostics">Diagnostics</TabsTrigger>
-                <TabsTrigger value="history">Run history</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="curve" className="space-y-4 pt-4">
+            <FocusPanel view="explore">
+              {result ? <div className="space-y-5">
                 <figure className="min-w-0 border-y py-4" data-yield-curve-nodal-figure="true">
                   <figcaption className="space-y-1">
                     <h3 className="text-xl font-semibold">Continuous zero vs interval forward</h3>
@@ -691,10 +645,56 @@ const YieldCurveBuilder: React.FC = () => {
                       </>}
                     </dl>
                     {sourceQuote
-                      ? <Button type="button" size="sm" variant="outline" onClick={editSourceQuote}>Edit source quote</Button>
+                      ? <EditQuoteButton onEdit={editSourceQuote} />
                       : <p className="text-xs text-muted-foreground">Interpolated by the existing log-linear discount convention between market pillars.</p>}
                   </div>}
-                  <h3 className="font-semibold">Discount factors</h3>
+                </figure>
+                <div className="flex flex-col gap-3 border-b border-border p-4 md:flex-row md:items-center md:justify-between">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-green-400" />
+                  <h2 className="font-bold terminal-text">Curve converged and repriced</h2>
+                  <Badge variant="success">DF &gt; 0</Badge>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">{dataSource} · engine v{result.engineVersion}</p>
+              </div>
+            </div>
+                <div className="tool-workspace__metric-strip mb-4">
+              <div className="rounded-md border border-border bg-background/40 p-3">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Final DF · {result.anchors.at(-1)?.time}Y</p>
+                <p className="mt-1 text-xl font-bold terminal-text">{formatNumber(result.anchors.at(-1)?.discountFactor ?? Number.NaN, 6)}</p>
+              </div>
+              <div className="rounded-md border border-border bg-background/40 p-3">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Max PV residual</p>
+                <p className="mt-1 text-xl font-bold terminal-text" data-max-pv-residual={result.diagnostics.maxAbsPvResidual}>
+                  {formatResidual(result.diagnostics.maxAbsPvResidual)}
+                </p>
+              </div>
+              <div className="rounded-md border border-border bg-background/40 p-3">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interpolated coupons</p>
+                <p className="mt-1 text-xl font-bold terminal-text">{result.diagnostics.interpolatedCouponCount}</p>
+              </div>
+              <button
+                type="button"
+                className="rounded-md border border-border bg-background/40 p-3 text-left transition-colors hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => { setEvidenceTab('diagnostics'); setWorkspaceView('evidence'); }}
+                aria-label={`Open ${result.diagnostics.warnings.length} curve diagnostics`}
+                data-curve-open-diagnostics="true"
+              >
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Visible notices</p>
+                <p className="mt-1 text-xl font-bold terminal-text">{result.diagnostics.warnings.length}</p>
+                <p className="mt-1 text-[10px] text-primary">Open diagnostics →</p>
+              </button>
+            </div>
+              </div> : !error && <p className="focus-canvas__lead">Build the seven-instrument teaching curve or edit the market quotes and fixed-leg convention before bootstrapping.</p>}
+            </FocusPanel>
+            <FocusPanel view="analyze">
+              {result ? <Tabs value={activeResultTab} onValueChange={setActiveResultTab}>
+                <TabsList className="h-auto w-full justify-start">
+                  <TabsTrigger value="curve">Curve nodes</TabsTrigger>
+                  <TabsTrigger value="repricing">Repricing</TabsTrigger>
+                </TabsList>
+                <TabsContent value="curve" className="space-y-5"><section className="min-w-0 border-y py-4"><h3 className="font-semibold">Discount factors</h3>
                   <div className="mt-3 h-[200px]">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={curveRows} margin={{ left: 0, right: 12, bottom: 8 }} syncId="curve-nodes" syncMethod="value">
@@ -706,8 +706,7 @@ const YieldCurveBuilder: React.FC = () => {
                         {selectedNode && <ReferenceLine x={selectedNode.time} stroke="#8faec5" strokeDasharray="3 4" />}
                       </LineChart>
                     </ResponsiveContainer>
-                  </div>
-                </figure>
+                  </div></section>
                 <div className="overflow-x-auto rounded-md border border-border">
                   <Table className="min-w-[980px]">
                     <TableHeader>
@@ -741,11 +740,8 @@ const YieldCurveBuilder: React.FC = () => {
                       ))}
                     </TableBody>
                   </Table>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="repricing" className="pt-4">
-                <div className="overflow-x-auto rounded-md border border-border">
+                </div></TabsContent>
+                <TabsContent value="repricing"><div className="overflow-x-auto rounded-md border border-border">
                   <Table className="min-w-[900px]">
                     <TableHeader>
                       <TableRow>
@@ -776,11 +772,21 @@ const YieldCurveBuilder: React.FC = () => {
                       ))}
                     </TableBody>
                   </Table>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="diagnostics" className="space-y-4 pt-4">
-                <div className="grid gap-3 md:grid-cols-2">
+                </div></TabsContent>
+              </Tabs> : !error && <p className="focus-canvas__lead">Build a curve to inspect discount factors and repricing.</p>}
+            </FocusPanel>
+            <FocusPanel view="evidence">
+              <div className="space-y-5">
+                {result && <>
+                  <Button variant="outline" size="sm" onClick={exportResult} data-curve-export="true">
+                <Download className="mr-2 h-4 w-4" /> Export JSON evidence
+              </Button>
+                  <Tabs value={evidenceTab} onValueChange={setEvidenceTab}>
+                    <TabsList className="h-auto w-full justify-start">
+                      <TabsTrigger value="diagnostics">Diagnostics</TabsTrigger>
+                      <TabsTrigger value="history">Run history</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="diagnostics"><div className="grid gap-3 md:grid-cols-2">
                   {Object.entries(result.conventions).map(([key, value]) => (
                     <div key={key} className="rounded-md border border-border bg-background/40 p-3">
                       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{key}</p>
@@ -810,11 +816,8 @@ const YieldCurveBuilder: React.FC = () => {
                   <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
                     {result.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}
                   </ul>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="history" className="pt-4">
-                {history.length ? (
+                </div></TabsContent>
+                    <TabsContent value="history">{history.length ? (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <p className="text-xs text-muted-foreground">Up to eight successful builds in this browser session only; no remote persistence.</p>
@@ -855,11 +858,14 @@ const YieldCurveBuilder: React.FC = () => {
                   <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
                     No successful curve build in this session yet.
                   </div>
-                )}
-              </TabsContent>
-            </Tabs>
-          </Card>
-        )}
+                )}</TabsContent>
+                  </Tabs>
+                </>}
+                <ToolMethodology />
+              </div>
+            </FocusPanel>
+          </div>
+        </FocusCanvas>
       </div>
     </ToolPageLayout>
   );

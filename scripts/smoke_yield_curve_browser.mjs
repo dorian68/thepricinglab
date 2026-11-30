@@ -250,11 +250,19 @@ try {
     return 'route unlocked by server entitlement; bearer observed; profile contains no plan';
   }, 'verify downloadable input contract');
 
+  const focusView = name => page.getByRole('tablist', { name: 'Instrument views', exact: true })
+    .getByRole('tab', { name, exact: true }).click();
+  const configure = async edit => {
+    await page.getByRole('button', { name: 'Market instruments', exact: true }).click();
+    try { return await edit(); }
+    finally { await page.getByRole('button', { name: 'Close assumptions', exact: true }).click(); }
+  };
+
   await step(3, 'Downloadable CSV schema', 'sample button', async () => {
-    const [download] = await Promise.all([
+    const [download] = await configure(() => Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Sample CSV', exact: true }).click(),
-    ]);
+    ]));
     assert.equal(download.suggestedFilename(), 'tpl-yield-curve-example.csv');
     const csv = await downloadText(download);
     assert.match(csv, /quotePercent in percent; futurePrice in price points; convexityAdjustmentBp in basis points/);
@@ -274,12 +282,14 @@ try {
     const maxResidual = Number(await page.locator('[data-max-pv-residual]').getAttribute('data-max-pv-residual'));
     assert.ok(maxResidual <= 1e-10, `reference PV residual ${maxResidual} exceeds tolerance`);
 
+    await focusView('Analyze');
     await page.getByRole('tab', { name: 'Repricing', exact: true }).click();
-    const repricingPanel = page.locator('[role="tabpanel"][data-state="active"]');
+    const repricingPanel = page.getByRole('tabpanel', { name: 'Repricing', exact: true });
     assert.equal(await repricingPanel.locator('tbody tr').count(), 7);
     assert.equal(await repricingPanel.getByText('repriced', { exact: true }).count(), 7);
     assert.match((await repricingPanel.locator('[data-repricing-instrument="future-2"]').textContent()) || '', /95\.7000 price/);
 
+    await focusView('Model & evidence');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Export JSON evidence', exact: true }).click(),
@@ -296,7 +306,7 @@ try {
     assert.ok(referenceExport.limitations.some((value) => value.includes('mono-curve')));
     assert.ok(referenceExport.diagnostics.maxAbsPvResidual <= 1e-10);
 
-    await page.getByRole('tab', { name: 'Curve & forwards', exact: true }).click();
+    await focusView('Construct');
     await page.waitForTimeout(1_200);
     await mkdir(shotsDirectory, { recursive: true });
     await page.locator('[data-yield-curve-results="true"]').screenshot({
@@ -308,11 +318,12 @@ try {
   await step(5, 'Quote edit and coherent rebuild', '5Y par swap 4.50% → 4.90%', async () => {
     const quote5Y = page.locator('[data-curve-quote-maturity="5.00"]');
     assert.equal(await quote5Y.count(), 1, '5Y quote input not found');
-    await quote5Y.fill('4.90');
-    await page.getByText('No stale result is displayed', { exact: true }).waitFor();
+    await configure(() => quote5Y.fill('4.90'));
+    await page.locator('[data-yield-curve-results="true"]').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('[data-yield-curve-results="true"]').count(), 0, 'stale curve remained visible after quote edit');
     await page.getByRole('button', { name: 'Build & reprice curve', exact: true }).click();
     await page.getByRole('heading', { name: 'Curve converged and repriced', exact: true }).waitFor();
+    await focusView('Model & evidence');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Export JSON evidence', exact: true }).click(),
@@ -344,11 +355,14 @@ try {
       'swap,,5,5,,',
       'swap,,10,5,,',
     ].join('\n');
-    await fileInput.setInputFiles({ name: 'flat.csv', mimeType: 'text/csv', buffer: Buffer.from(flatCsv) });
-    await page.getByText(/User CSV: flat\.csv \(5 instruments\)/).waitFor();
+    await configure(async () => {
+      await fileInput.setInputFiles({ name: 'flat.csv', mimeType: 'text/csv', buffer: Buffer.from(flatCsv) });
+      await page.getByText(/User CSV: flat\.csv \(5 instruments\)/).waitFor();
+    });
     assert.equal(await page.getByText('Curve construction stopped', { exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Build & reprice curve', exact: true }).click();
     await page.getByRole('heading', { name: 'Curve converged and repriced', exact: true }).waitFor();
+    await focusView('Model & evidence');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: 'Export JSON evidence', exact: true }).click(),
@@ -362,13 +376,14 @@ try {
   }, 'inspect conventions, history and mobile layout');
 
   await step(7, 'Diagnostics, actual history and mobile layout', 'three successful builds at 390x844', async () => {
+    await focusView('Construct');
     await page.locator('[data-curve-open-diagnostics="true"]').click();
     assert.equal(
       await page.getByRole('tab', { name: 'Diagnostics', exact: true }).getAttribute('data-state'),
       'active',
       'visible-notices shortcut did not open diagnostics',
     );
-    const diagnostics = page.locator('[role="tabpanel"][data-state="active"]');
+    const diagnostics = page.getByRole('tabpanel', { name: 'Diagnostics', exact: true });
     const diagnosticsText = (await diagnostics.textContent()) || '';
     assert.match(diagnosticsText, /log-linear discount factors/);
     assert.match(diagnosticsText, /extrapolation\s*forbidden/i);
@@ -376,12 +391,13 @@ try {
     assert.match(diagnosticsText, /No discount-factor extrapolation/);
 
     await page.getByRole('tab', { name: 'Run history', exact: true }).click();
-    const historyPanel = page.locator('[role="tabpanel"][data-state="active"]');
+    const historyPanel = page.getByRole('tabpanel', { name: 'Run history', exact: true });
     assert.equal(await historyPanel.locator('tbody tr').count(), 3, 'invalid CSV must not create a run-history entry');
     assert.match((await historyPanel.textContent()) || '', /browser session only; no remote persistence/i);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('tab', { name: 'Curve & forwards', exact: true }).click();
+    await focusView('Analyze');
+    await page.getByRole('tab', { name: 'Curve nodes', exact: true }).click();
     assert.match((await page.textContent('body')) || '', /Maturities off that grid are rejected; no stub is inferred/i);
     assert.equal(
       await page.locator('[data-curve-node-time="1"] td').first().evaluate((cell) => getComputedStyle(cell).position),
@@ -415,16 +431,17 @@ try {
         .slice(0, 8);
       return { viewport, document: documentWidth, offenders };
     });
-    const chartPaths = page.locator('[data-yield-curve-results="true"] .recharts-line-curve');
-    assert.equal(await chartPaths.count(), 3, 'both curve series and the discount-factor series must render');
-    const chartPathBoxes = await chartPaths.evaluateAll((elements) => elements.map((element) => {
-      const box = element.getBoundingClientRect();
-      return { width: box.width, height: box.height, length: element.getAttribute('d')?.length || 0 };
-    }));
-    assert.ok(
-      chartPathBoxes.every((box) => box.width > 40 && box.length > 20),
-      `curve chart paths are incomplete: ${JSON.stringify(chartPathBoxes)}`,
-    );
+    const checkCurves = async count => {
+      const chartPaths = page.locator('[data-yield-curve-results="true"] .recharts-line-curve:visible');
+      assert.equal(await chartPaths.count(), count);
+      const chartPathBoxes = await chartPaths.evaluateAll(elements => elements.map(element => ({
+        width: element.getBoundingClientRect().width, length: element.getAttribute('d')?.length || 0,
+      })));
+      assert.ok(chartPathBoxes.every(box => box.width > 40 && box.length > 20), JSON.stringify(chartPathBoxes));
+    };
+    await checkCurves(1);
+    await focusView('Construct');
+    await checkCurves(2);
     await page.locator('[data-yield-curve-results="true"]').screenshot({
       path: path.join(shotsDirectory, 'yield-curve-mobile.png'),
     });

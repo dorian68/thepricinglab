@@ -1,4 +1,22 @@
 .payoff-editorial { --ps-serif: Georgia, 'Times New Roman', serif; }
+.payoff-studio--embedded .payoff-studio__workspace { grid-template-columns: minmax(0, 1fr); padding-top: 17px; }
+.payoff-studio--embedded .payoff-studio__chart { height: 300px; }
+.payoff-studio__positions { display: flex; flex-wrap: wrap; gap: 7px 17px; }
+.payoff-studio__positions button { min-height: 36px; padding-block: 6px; border-bottom: 1px solid transparent; color: var(--mute); font: 11px/1.5 var(--font-mono); }
+.payoff-studio__positions button[aria-pressed=true] { border-color: var(--red); color: var(--white); }
+.payoff-studio__selected-context { margin-top: 16px; color: var(--text-2); font: 11px/1.7 var(--font-mono); }
+.payoff-focus .focus-canvas__inspector .payoff-studio__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.payoff-focus .focus-canvas__inspector .payoff-studio__editor-heading h3 { font-size: 19px; }
+.payoff-focus .focus-canvas__inspector .payoff-studio__editor-heading { margin-bottom: 8px; }
+.payoff-focus .focus-canvas__inspector .focus-canvas__assumption-content > .flex:first-child { display: none; }
+.focus-lab-report .bg-card, .focus-lab-table-editor .bg-card { border: 0; border-radius: 0; background: transparent; box-shadow: none; padding-inline: 0; }
+.focus-lab-table-editor { margin-top: 25px; padding-top: 12px; border-top: 1px solid var(--line); }
+.focus-lab-table-editor > summary { min-height: 40px; color: var(--text-2); font-size: 13px; cursor: pointer; }
+.payoff-focus .focus-lab-table-editor .payoff-studio__full-table { display: block; }
+.payoff-focus .focus-lab-table-editor :is(.payoff-studio__table-toggle, .payoff-studio__table-note) { display: none; }
+.focus-lab-empty { padding-block: 30px 60px; max-width: 62ch; }
+.focus-lab-empty h2 { font: italic 400 28px/1.3 Georgia, serif; }
+.focus-lab-empty p { margin-top: 12px; color: var(--text-2); font-size: 13px; line-height: 1.8; }
 .payoff-studio { padding-block: 4px 23px; border-bottom: 1px solid var(--line); }
 .payoff-studio__heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
 .payoff-studio__heading > div > p { margin-bottom: 9px; color: var(--mute); font: 10px/1.5 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
